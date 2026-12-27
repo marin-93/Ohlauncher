@@ -16,9 +16,11 @@ import app.olauncher.data.AppModel
 import app.olauncher.data.Constants
 import app.olauncher.data.Prefs
 import app.olauncher.helper.SingleLiveEvent
+import app.olauncher.helper.Weather
+import app.olauncher.helper.WeatherDisplay
 import app.olauncher.helper.WeatherPlace
+import app.olauncher.helper.describeWeather
 import app.olauncher.helper.fetchWeather
-import app.olauncher.helper.formatWeather
 import app.olauncher.helper.formattedTimeSpent
 import app.olauncher.helper.getAppsList
 import app.olauncher.helper.getContacts
@@ -69,8 +71,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val contacts = MutableLiveData<List<AppModel.Contact>>()
 
-    /** Text for the home screen, null when there is nothing to show */
-    val weather = MutableLiveData<String?>()
+    /** For the home screen, null when there is nothing to show */
+    val weather = MutableLiveData<WeatherDisplay?>()
     private var weatherJob: Job? = null
 
     /** Search results for the weather place; null means the search failed */
@@ -336,7 +338,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val current = fetchWeather(latitude, longitude) ?: return@launch
             // The place may have been changed in the meantime
             if (latitude != prefs.weatherLatitude || longitude != prefs.weatherLongitude) return@launch
-            prefs.setWeather(current.temperature, current.code, System.currentTimeMillis())
+            prefs.setWeather(current.temperature, current.code, current.isDay, System.currentTimeMillis())
             showWeather()
         }
     }
@@ -346,7 +348,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val outdated = prefs.weatherLastUpdated.hasBeenHours(Constants.WEATHER_EXPIRY_HOURS)
         weather.value =
             if (prefs.weatherPlace.isEmpty() || outdated) null
-            else appContext.formatWeather(prefs.weatherTemperature, prefs.weatherCode)
+            else appContext.describeWeather(Weather(prefs.weatherTemperature, prefs.weatherCode, prefs.weatherIsDay))
     }
 
     fun findWeatherPlaces(name: String) {

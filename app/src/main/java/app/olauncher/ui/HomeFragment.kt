@@ -29,6 +29,7 @@ import app.olauncher.data.AppModel
 import app.olauncher.data.Constants
 import app.olauncher.data.Prefs
 import app.olauncher.databinding.FragmentHomeBinding
+import app.olauncher.helper.WeatherDisplay
 import app.olauncher.helper.appUsagePermissionGranted
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.expandNotificationDrawer
@@ -294,12 +295,14 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         binding.date.text = dateText.replace(".,", ",")
     }
 
-    private fun populateWeather(text: String?) {
-        binding.weather.text = text
-        binding.weather.isVisible = text != null
+    private fun populateWeather(weather: WeatherDisplay?) {
+        binding.weather.text = weather?.temperature
+        binding.weather.contentDescription = weather?.description
+        binding.weather.setCompoundDrawablesRelativeWithIntrinsicBounds(weather?.symbol ?: 0, 0, 0, 0)
+        binding.weather.isVisible = weather != null
         // Keep the apps clear of the additional line
         if (resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT)
-            binding.homeAppsLayout.updatePadding(top = (if (text != null) 136 else 112).dpToPx())
+            binding.homeAppsLayout.updatePadding(top = (if (weather != null) 140 else 112).dpToPx())
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)

@@ -24,6 +24,7 @@ object Backup {
         "SCREEN_TIME_LAST_UPDATED",
         "WEATHER_TEMPERATURE",
         "WEATHER_CODE",
+        "WEATHER_IS_DAY",
         "WEATHER_LAST_UPDATED",
     )
 

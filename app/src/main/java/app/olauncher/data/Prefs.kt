@@ -22,6 +22,7 @@ class Prefs(context: Context) {
     private val WEATHER_LONGITUDE = "WEATHER_LONGITUDE"
     private val WEATHER_TEMPERATURE = "WEATHER_TEMPERATURE"
     private val WEATHER_CODE = "WEATHER_CODE"
+    private val WEATHER_IS_DAY = "WEATHER_IS_DAY"
     private val WEATHER_LAST_UPDATED = "WEATHER_LAST_UPDATED"
     private val WEATHER_APP_PACKAGE = "WEATHER_APP_PACKAGE"
     private val WEATHER_APP_USER = "WEATHER_APP_USER"
@@ -100,11 +101,13 @@ class Prefs(context: Context) {
 
     val weatherTemperature: Float get() = prefs.getFloat(WEATHER_TEMPERATURE, 0f)
     val weatherCode: Int get() = prefs.getInt(WEATHER_CODE, -1)
+    val weatherIsDay: Boolean get() = prefs.getBoolean(WEATHER_IS_DAY, true)
     val weatherLastUpdated: Long get() = prefs.getLong(WEATHER_LAST_UPDATED, 0L)
 
-    fun setWeather(temperature: Float, code: Int, updated: Long) = prefs.edit {
+    fun setWeather(temperature: Float, code: Int, isDay: Boolean, updated: Long) = prefs.edit {
         putFloat(WEATHER_TEMPERATURE, temperature)
         putInt(WEATHER_CODE, code)
+        putBoolean(WEATHER_IS_DAY, isDay)
         putLong(WEATHER_LAST_UPDATED, updated)
     }
 

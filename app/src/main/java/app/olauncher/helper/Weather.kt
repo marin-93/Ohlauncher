@@ -1,6 +1,8 @@
 package app.olauncher.helper
 
 import android.content.Context
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import app.olauncher.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -11,7 +13,10 @@ import java.net.URLEncoder
 import java.util.Locale
 import kotlin.math.roundToInt
 
-data class Weather(val temperature: Float, val code: Int)
+data class Weather(val temperature: Float, val code: Int, val isDay: Boolean)
+
+/** What the home screen shows: a symbol, if the weather has one, next to the temperature. */
+data class WeatherDisplay(val temperature: String, @DrawableRes val symbol: Int, val description: String)
 
 data class WeatherPlace(val name: String, val region: String, val latitude: String, val longitude: String)
 
@@ -27,7 +32,7 @@ suspend fun fetchWeather(latitude: String, longitude: String): Weather? = withCo
 }
 
 private fun fetchWeather(latitude: String, longitude: String, model: String?): Weather? {
-    val url = "$FORECAST_URL?latitude=$latitude&longitude=$longitude&current=temperature_2m,weather_code" +
+    val url = "$FORECAST_URL?latitude=$latitude&longitude=$longitude&current=temperature_2m,weather_code,is_day" +
             if (model != null) "&models=$model" else ""
     return httpGet(url)?.let { parseWeather(it) }
 }
@@ -37,7 +42,7 @@ fun parseWeather(json: String): Weather? {
         val current = JSONObject(json).getJSONObject("current")
         val temperature = current.optDouble("temperature_2m")
         if (temperature.isNaN()) null
-        else Weather(temperature.toFloat(), current.optInt("weather_code", -1))
+        else Weather(temperature.toFloat(), current.optInt("weather_code", -1), current.optInt("is_day", 1) == 1)
     } catch (e: Exception) {
         e.printStackTrace()
         null
@@ -95,13 +100,34 @@ private fun httpGet(url: String): String? {
     }
 }
 
-/** For example "12° bewölkt". */
-fun Context.formatWeather(temperature: Float, code: Int): String {
-    val description = weatherDescription(code)?.let { " " + getString(it) }.orEmpty()
-    return "${temperature.roundToInt()}°$description"
+fun Context.describeWeather(weather: Weather): WeatherDisplay {
+    val temperature = "${weather.temperature.roundToInt()}°"
+    val description = weatherDescription(weather.code)?.let { getString(it) }
+    return WeatherDisplay(
+        temperature = temperature,
+        symbol = weatherSymbol(weather.code, weather.isDay),
+        // Read aloud instead of the symbol
+        description = listOfNotNull(temperature, description).joinToString(", "),
+    )
 }
 
 // WMO weather codes as used by Open-Meteo
+
+@DrawableRes
+fun weatherSymbol(code: Int, isDay: Boolean): Int = when (code) {
+    0, 1 -> if (isDay) R.drawable.ic_weather_sun else R.drawable.ic_weather_moon
+    2 -> if (isDay) R.drawable.ic_weather_partly_day else R.drawable.ic_weather_partly_night
+    3 -> R.drawable.ic_weather_cloud
+    45, 48 -> R.drawable.ic_weather_fog
+    51, 53, 55 -> R.drawable.ic_weather_drizzle
+    56, 57, 66, 67 -> R.drawable.ic_weather_freezing_rain
+    61, 63, 65, 80, 81, 82 -> R.drawable.ic_weather_rain
+    71, 73, 75, 77, 85, 86 -> R.drawable.ic_weather_snow
+    95, 96, 99 -> R.drawable.ic_weather_thunderstorm
+    else -> 0
+}
+
+@StringRes
 private fun weatherDescription(code: Int): Int? = when (code) {
     0 -> R.string.weather_clear
     1 -> R.string.weather_mainly_clear
