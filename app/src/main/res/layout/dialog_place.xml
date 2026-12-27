@@ -6,7 +6,7 @@
     android:layout_height="wrap_content"
     android:layout_marginEnd="8dp"
     android:layout_marginBottom="12dp"
-    android:hint="@string/weather_place_hint"
+    android:hint="@string/place_hint"
     android:imeOptions="actionDone"
     android:inputType="textCapWords"
     android:maxLines="1" />

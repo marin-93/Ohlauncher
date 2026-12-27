@@ -26,16 +26,16 @@ class WeatherTest {
 
     @Test
     fun `places are read with rounded coordinates`() {
-        val json = """{"results":[{"name":"Bern","latitude":46.94809,"longitude":7.44744,"country":"Schweiz","admin1":"Bern"},
-            {"name":"São Paulo","latitude":-23.5475,"longitude":-46.63611,"country":"Brasilien"}]}"""
+        val json = """{"results":[{"name":"Bern","latitude":46.94809,"longitude":7.44744,"country":"Schweiz","admin1":"Bern","timezone":"Europe/Zurich"},
+            {"name":"São Paulo","latitude":-23.5475,"longitude":-46.63611,"country":"Brasilien","timezone":"America/Sao_Paulo"}]}"""
         assertEquals(
             listOf(
-                WeatherPlace("Bern", "Bern, Schweiz", "46.95", "7.45"),
-                WeatherPlace("São Paulo", "Brasilien", "-23.55", "-46.64"),
+                Place("Bern", "Bern, Schweiz", "46.95", "7.45", "Europe/Zurich"),
+                Place("São Paulo", "Brasilien", "-23.55", "-46.64", "America/Sao_Paulo"),
             ),
             parsePlaces(json)
         )
-        assertEquals(emptyList<WeatherPlace>(), parsePlaces("""{"generationtime_ms":0.5}"""))
+        assertEquals(emptyList<Place>(), parsePlaces("""{"generationtime_ms":0.5}"""))
     }
 
     @Test

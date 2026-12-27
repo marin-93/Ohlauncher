@@ -58,18 +58,18 @@ class AppSearchMatcherTest {
 
     @Test
     fun `contacts match from the start of any word`() {
-        assertTrue(contactNameMatches("Anna Dubois", "ann"))
-        assertTrue(contactNameMatches("Anna Dubois", "dub"))
-        assertTrue(contactNameMatches("Anna Dubois", "anna d"))
-        assertTrue(contactNameMatches("Jörg Müller-Meier", "mei"))
-        assertTrue(contactNameMatches("Jörg Müller-Meier", "jorg mul"))
-        assertFalse(contactNameMatches("Anna Dubois", "bois"))
+        assertTrue(contactMatches(contactSearchKeys("Anna Dubois"), "ann"))
+        assertTrue(contactMatches(contactSearchKeys("Anna Dubois"), "dub"))
+        assertTrue(contactMatches(contactSearchKeys("Anna Dubois"), "anna d"))
+        assertTrue(contactMatches(contactSearchKeys("Jörg Müller-Meier"), "mei"))
+        assertTrue(contactMatches(contactSearchKeys("Jörg Müller-Meier"), "jorg mul"))
+        assertFalse(contactMatches(contactSearchKeys("Anna Dubois"), "bois"))
     }
 
     @Test
     fun `contacts need at least two letters`() {
-        assertFalse(contactNameMatches("Anna Dubois", "a"))
-        assertFalse(contactNameMatches("Anna Dubois", " "))
+        assertFalse(contactMatches(contactSearchKeys("Anna Dubois"), "a"))
+        assertFalse(contactMatches(contactSearchKeys("Anna Dubois"), " "))
     }
 
     @Test

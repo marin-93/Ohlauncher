@@ -19,18 +19,21 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.navigation.fragment.findNavController
 import app.olauncher.BuildConfig
 import app.olauncher.MainViewModel
+import app.olauncher.PlaceSearch
 import app.olauncher.R
 import app.olauncher.data.Constants
 import app.olauncher.data.Prefs
 import app.olauncher.databinding.DialogTextSizeBinding
-import app.olauncher.databinding.DialogWeatherPlaceBinding
+import app.olauncher.databinding.DialogPlaceBinding
 import app.olauncher.databinding.FragmentSettingsBinding
 import app.olauncher.helper.appUsagePermissionGranted
 import app.olauncher.helper.createDialog
-import app.olauncher.helper.WeatherPlace
+import app.olauncher.helper.Place
 import app.olauncher.helper.getColorFromAttr
 import app.olauncher.helper.getConfigurableShortcuts
+import app.olauncher.helper.hasCalendarPermission
 import app.olauncher.helper.hasContactsPermission
+import app.olauncher.helper.hasOtherTime
 import app.olauncher.helper.hideStatusBar
 import app.olauncher.helper.isTablet
 import app.olauncher.helper.openAppInfo
@@ -41,6 +44,7 @@ import app.olauncher.helper.showKeyboard
 import app.olauncher.helper.showPopupMenu
 import app.olauncher.helper.showStatusBar
 import app.olauncher.helper.showToast
+import java.util.TimeZone
 
 class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListener {
 
@@ -87,7 +91,9 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
             R.id.setLauncher -> viewModel.resetLauncherLiveData.call()
             R.id.autoShowKeyboard -> toggleKeyboardText()
             R.id.homeAppsNum -> showHomeAppsNumMenu(view)
-            R.id.weatherPlace -> showWeatherDialog()
+            R.id.weatherPlace -> showPlaceDialog(forClock = false)
+            R.id.secondClockPlace -> showPlaceDialog(forClock = true)
+            R.id.showNextEvent -> toggleNextEvent()
             R.id.hidePausedWorkApps -> {
                 prefs.hidePausedWorkApps = !prefs.hidePausedWorkApps
                 populateNewSettings()
@@ -149,6 +155,8 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         binding.boldFont.setOnClickListener(this)
 
         binding.weatherPlace.setOnClickListener(this)
+        binding.secondClockPlace.setOnClickListener(this)
+        binding.showNextEvent.setOnClickListener(this)
         binding.hidePausedWorkApps.setOnClickListener(this)
         binding.searchContacts.setOnClickListener(this)
         binding.showAzIndex.setOnClickListener(this)
@@ -182,8 +190,8 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         viewModel.settingsChanged.observe(viewLifecycleOwner) {
             populateNewSettings()
         }
-        viewModel.weatherPlaces.observe(viewLifecycleOwner) {
-            showWeatherPlaces(it)
+        viewModel.placeSearch.observe(viewLifecycleOwner) {
+            showPlaces(it)
         }
     }
 
@@ -261,27 +269,24 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         showDialog(dialog)
     }
 
-    private fun showWeatherDialog() {
+    private fun showPlaceDialog(forClock: Boolean) {
         var input: EditText? = null
-        val hasPlace = prefs.weatherPlace.isNotEmpty()
+        val current = if (forClock) prefs.secondClockPlace else prefs.weatherPlace
         showDialog(
             requireContext().createDialog(
-                title = R.string.weather,
+                title = if (forClock) R.string.second_clock else R.string.weather,
                 action = R.string.search,
-                message = R.string.weather_place_message,
-                neutral = if (hasPlace) R.string.turn_off else 0,
-                onNeutral = {
-                    viewModel.setWeatherPlace(null)
-                    populateNewSettings()
-                },
+                message = if (forClock) R.string.second_clock_message else R.string.weather_place_message,
+                neutral = if (current.isNotEmpty()) R.string.turn_off else 0,
+                onNeutral = { setPlace(null, forClock) },
                 onAction = {
                     val name = input?.text?.toString()?.trim().orEmpty()
-                    if (name.isNotEmpty()) viewModel.findWeatherPlaces(name)
+                    if (name.isNotEmpty()) viewModel.findPlaces(name, forClock)
                 },
             ) { container ->
-                DialogWeatherPlaceBinding.inflate(layoutInflater, container, false).also {
+                DialogPlaceBinding.inflate(layoutInflater, container, false).also {
                     input = it.placeInput
-                    it.placeInput.setText(prefs.weatherPlace)
+                    it.placeInput.setText(current)
                     it.placeInput.selectAll()
                 }.root
             }
@@ -289,26 +294,43 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         input?.showKeyboard()
     }
 
-    private fun showWeatherPlaces(places: List<WeatherPlace>?) {
+    private fun showPlaces(search: PlaceSearch) {
+        val places = search.places
         if (places == null) {
-            requireContext().showToast(R.string.weather_search_failed)
+            requireContext().showToast(R.string.place_search_failed)
             return
         }
         if (places.isEmpty()) {
-            requireContext().showToast(R.string.weather_place_not_found)
+            requireContext().showToast(R.string.place_not_found)
             return
         }
-        binding.weatherPlace.showPopupMenu(
+        val anchor = if (search.forClock) binding.secondClockPlace else binding.weatherPlace
+        anchor.showPopupMenu(
             configure = { menu ->
                 places.forEachIndexed { index, place ->
                     val title = if (place.region.isEmpty()) place.name else "${place.name} (${place.region})"
                     menu.add(Menu.NONE, index, index, title)
                 }
             }
-        ) { item ->
-            viewModel.setWeatherPlace(places[item.itemId])
-            populateNewSettings()
+        ) { item -> setPlace(places[item.itemId], search.forClock) }
+    }
+
+    private fun setPlace(place: Place?, forClock: Boolean) {
+        if (forClock) {
+            prefs.setSecondClock(place?.name.orEmpty(), place?.timeZone.orEmpty())
+            if (place != null && !hasOtherTime(place.timeZone, System.currentTimeMillis(), TimeZone.getDefault()))
+                requireContext().showToast(R.string.second_clock_same_time, Toast.LENGTH_LONG)
+        } else viewModel.setWeatherPlace(place)
+        populateNewSettings()
+    }
+
+    private fun toggleNextEvent() {
+        if (!prefs.showNextEvent && !requireContext().hasCalendarPermission()) {
+            viewModel.requestCalendarPermission.call()
+            return
         }
+        prefs.showNextEvent = !prefs.showNextEvent
+        populateNewSettings()
     }
 
     // Shortcuts that need setting up first, e.g. a Drive scan into a chosen folder
@@ -334,6 +356,7 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
             return
         }
         prefs.searchContacts = !prefs.searchContacts
+        viewModel.forgetContacts()
         populateNewSettings()
     }
 
@@ -350,6 +373,10 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
 
     private fun populateNewSettings() {
         binding.weatherPlace.text = prefs.weatherPlace.ifEmpty { getString(R.string.off) }
+        binding.secondClockPlace.text = prefs.secondClockPlace.ifEmpty { getString(R.string.off) }
+        binding.showNextEvent.setText(
+            if (prefs.showNextEvent && requireContext().hasCalendarPermission()) R.string.on else R.string.off
+        )
         binding.hidePausedWorkApps.setText(if (prefs.hidePausedWorkApps) R.string.on else R.string.off)
         binding.hidePausedWorkAppsLayout.isVisible = viewModel.workProfile != null
         binding.searchContacts.setText(

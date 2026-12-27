@@ -57,6 +57,15 @@ class AppDrawerFragment : BaseFragment() {
     private var showWorkApps = false
     private var letterPositions: Map<String, Int> = emptyMap()
 
+    // Opening the list delivers several values at once; they are combined into a single update
+    private var redrawRows = false
+    private val updateList = Runnable {
+        if (_binding == null) return@Runnable
+        updateCombinedAppList()
+        if (redrawRows) adapter.notifyDataSetChanged()
+        redrawRows = false
+    }
+
     private val viewModel: MainViewModel by activityViewModels()
     private var _binding: FragmentAppDrawerBinding? = null
     private val binding get() = _binding!!
@@ -190,7 +199,7 @@ class AppDrawerFragment : BaseFragment() {
                         }
                     }
                 }
-                viewModel.getAppList()
+                viewModel.reloadApps()
             },
             appHideListener = { appModel, position ->
                 if (appModel is AppModel.PinnedShortcut) {
@@ -217,7 +226,7 @@ class AppDrawerFragment : BaseFragment() {
                     viewModel.showDialog.postValue(Constants.Dialog.HIDDEN)
                     findNavController().navigate(R.id.action_appListFragment_to_settingsFragment2)
                 }
-                viewModel.getAppList()
+                viewModel.reloadApps()
                 viewModel.getHiddenApps()
             },
             appRenameListener = { appModel, renameLabel ->
@@ -227,7 +236,7 @@ class AppDrawerFragment : BaseFragment() {
                     else -> return@AppDrawerAdapter
                 }
                 prefs.setAppRenameLabel(identifier, renameLabel)
-                viewModel.getAppList()
+                viewModel.reloadApps()
             },
             privateSpaceToggleListener = {
                 viewModel.togglePrivateSpaceLock()
@@ -241,7 +250,7 @@ class AppDrawerFragment : BaseFragment() {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1) {
                     val pinned = pinAppShortcut(requireContext(), it)
                     requireContext().showToast(if (pinned) R.string.shortcut_pinned else R.string.shortcut_pin_failed)
-                    viewModel.getAppList()
+                    viewModel.reloadApps()
                 }
             },
             contactOpenedListener = { closeDrawer() },
@@ -265,6 +274,7 @@ class AppDrawerFragment : BaseFragment() {
         binding.recyclerView.adapter = adapter
         binding.recyclerView.addOnScrollListener(getRecyclerViewOnScrollListener())
         binding.recyclerView.itemAnimator = null
+        binding.recyclerView.setHasFixedSize(true)
         if (requireContext().isEinkDisplay())
             binding.recyclerView.overScrollMode = View.OVER_SCROLL_NEVER
         else if (requireContext().isSystemAnimationsDisabled().not())
@@ -309,12 +319,12 @@ class AppDrawerFragment : BaseFragment() {
         } else {
             viewModel.appList.observe(viewLifecycleOwner) {
                 currentAppList = it
-                updateCombinedAppList()
+                scheduleListUpdate()
             }
             viewModel.workProfilePaused.observe(viewLifecycleOwner) {
-                updateCombinedAppList()
                 // The apps are the same, only dimmed or not, so the list wouldn't notice by itself
-                adapter.notifyDataSetChanged()
+                redrawRows = true
+                scheduleListUpdate()
             }
             if (flag == Constants.FLAG_LAUNCH_APP) {
                 viewModel.contacts.observe(viewLifecycleOwner) {
@@ -324,18 +334,23 @@ class AppDrawerFragment : BaseFragment() {
                 viewModel.loadContacts()
                 viewModel.privateSpaceAvailable.observe(viewLifecycleOwner) {
                     currentPrivateSpaceAvailable = it
-                    updateCombinedAppList()
+                    scheduleListUpdate()
                 }
                 viewModel.privateSpaceLocked.observe(viewLifecycleOwner) {
                     currentPrivateSpaceLocked = it
-                    updateCombinedAppList()
+                    scheduleListUpdate()
                 }
                 viewModel.privateSpaceApps.observe(viewLifecycleOwner) {
                     currentPrivateSpaceApps = it
-                    updateCombinedAppList()
+                    scheduleListUpdate()
                 }
             }
         }
+    }
+
+    private fun scheduleListUpdate() {
+        binding.recyclerView.removeCallbacks(updateList)
+        binding.recyclerView.post(updateList)
     }
 
     private fun updateCombinedAppList() {
@@ -358,7 +373,7 @@ class AppDrawerFragment : BaseFragment() {
         }
 
         adapter.setAppList(combined)
-        adapter.filter.filter(binding.search.query)
+        if (!binding.search.query.isNullOrBlank()) adapter.filter.filter(binding.search.query)
         updateProfileBar(hasWorkApps)
         updateAzIndex()
     }
@@ -454,6 +469,7 @@ class AppDrawerFragment : BaseFragment() {
     }
 
     override fun onDestroyView() {
+        binding.recyclerView.removeCallbacks(updateList)
         super.onDestroyView()
         searchTextView = null
         _binding = null

@@ -17,6 +17,9 @@ class Prefs(context: Context) {
     private val HIDE_PAUSED_WORK_APPS = "HIDE_PAUSED_WORK_APPS"
     private val SEARCH_CONTACTS = "SEARCH_CONTACTS"
     private val SHOW_AZ_INDEX = "SHOW_AZ_INDEX"
+    private val SHOW_NEXT_EVENT = "SHOW_NEXT_EVENT"
+    private val SECOND_CLOCK_PLACE = "SECOND_CLOCK_PLACE"
+    private val SECOND_CLOCK_ZONE = "SECOND_CLOCK_ZONE"
     private val WEATHER_PLACE = "WEATHER_PLACE"
     private val WEATHER_LATITUDE = "WEATHER_LATITUDE"
     private val WEATHER_LONGITUDE = "WEATHER_LONGITUDE"
@@ -86,6 +89,19 @@ class Prefs(context: Context) {
     var showAzIndex: Boolean
         get() = prefs.getBoolean(SHOW_AZ_INDEX, true)
         set(value) = prefs.edit { putBoolean(SHOW_AZ_INDEX, value) }
+
+    var showNextEvent: Boolean
+        get() = prefs.getBoolean(SHOW_NEXT_EVENT, false)
+        set(value) = prefs.edit { putBoolean(SHOW_NEXT_EVENT, value) }
+
+    // The second clock is off while no place is set
+    val secondClockPlace: String get() = prefs.getString(SECOND_CLOCK_PLACE, "").toString()
+    val secondClockZone: String get() = prefs.getString(SECOND_CLOCK_ZONE, "").toString()
+
+    fun setSecondClock(place: String, timeZone: String) = prefs.edit {
+        putString(SECOND_CLOCK_PLACE, place)
+        putString(SECOND_CLOCK_ZONE, timeZone)
+    }
 
     // Weather is off while no place is set
     val weatherPlace: String get() = prefs.getString(WEATHER_PLACE, "").toString()
@@ -334,11 +350,6 @@ class Prefs(context: Context) {
         putString("APP_ACTIVITY_CLASS_NAME_$location", activityClassName)
         putBoolean("IS_SHORTCUT_$location", shortcutId != null)
         putString("SHORTCUT_ID_$location", shortcutId.orEmpty())
-    }
-
-    fun clearHomeApp(location: Int) = prefs.edit {
-        putString("APP_NAME_$location", "")
-        putString("APP_PACKAGE_$location", "")
     }
 
     fun updateAppActivityClassName(packageName: String, activityClassName: String) {

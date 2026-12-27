@@ -24,18 +24,20 @@ private fun CharSequence.normalizeForSearch(): String =
 
 private val wordSeparatorsRegex = Regex("[\\s\\p{Z}-]+")
 
+/** The normalised name from each of its words on: "Anna Dubois" gives "annadubois" and "dubois". */
+fun contactSearchKeys(name: String): List<String> {
+    val words = name.trim().split(wordSeparatorsRegex)
+    return words.indices.map { words.drop(it).joinToString("").normalizeForSearch() }.filter { it.isNotEmpty() }
+}
+
 /**
- * True if [query] is the start of any word in a contact's [name], also across words:
+ * True if [query] is the start of any word in a contact's name, also across words:
  * "dub", "anna d" and "annad" all match "Anna Dubois". Single letters never match,
  * they would list half the address book.
  */
-fun contactNameMatches(name: String, query: CharSequence): Boolean {
+fun contactMatches(searchKeys: List<String>, query: CharSequence): Boolean {
     val normalizedQuery = query.normalizeForSearch()
-    if (normalizedQuery.length < 2) return false
-    val words = name.trim().split(wordSeparatorsRegex)
-    return words.indices.any { index ->
-        words.drop(index).joinToString("").normalizeForSearch().startsWith(normalizedQuery, true)
-    }
+    return normalizedQuery.length >= 2 && searchKeys.any { it.startsWith(normalizedQuery, true) }
 }
 
 /** The letter an app is listed under in the A–Z index: "Ärzte" is under A, "1Password" under #. */

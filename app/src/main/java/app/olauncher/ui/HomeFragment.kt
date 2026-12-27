@@ -31,21 +31,26 @@ import app.olauncher.data.Prefs
 import app.olauncher.databinding.FragmentHomeBinding
 import app.olauncher.helper.WeatherDisplay
 import app.olauncher.helper.appUsagePermissionGranted
+import app.olauncher.helper.describeEvent
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.expandNotificationDrawer
 import app.olauncher.helper.getUserHandleFromString
+import app.olauncher.helper.hasOtherTime
 import app.olauncher.helper.isPackageInstalled
 import app.olauncher.helper.openAlarmApp
 import app.olauncher.helper.openCalendar
 import app.olauncher.helper.openCameraApp
 import app.olauncher.helper.openDialerApp
+import app.olauncher.helper.openEvent
 import app.olauncher.helper.openUrl
+import app.olauncher.helper.secondClockFormat
 import app.olauncher.helper.showToast
 import app.olauncher.listener.OnSwipeTouchListener
 import app.olauncher.listener.ViewSwipeTouchListener
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListener {
 
@@ -85,7 +90,9 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
     override fun onResume() {
         super.onResume()
         populateHomeScreen(false)
+        populateSecondClock()
         viewModel.refreshWeather()
+        viewModel.refreshNextEvent()
         viewModel.isOlauncherDefault()
         if (prefs.showStatusBar) showStatusBar()
         else hideStatusBar()
@@ -98,6 +105,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
             R.id.clock -> openClockApp()
             R.id.date -> openCalendarApp()
             R.id.weather -> openWeatherApp()
+            R.id.nextEvent -> viewModel.nextEvent.value?.let { requireContext().openEvent(it) }
             R.id.setDefaultLauncher -> viewModel.resetLauncherLiveData.call()
             R.id.tvScreenTime -> openScreenTimeDigitalWellbeing()
 
@@ -231,6 +239,11 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         viewModel.workProfilePaused.observe(viewLifecycleOwner) {
             populateHomeScreen(true)
         }
+        viewModel.nextEvent.observe(viewLifecycleOwner) {
+            binding.nextEvent.text = it?.let { event -> requireContext().describeEvent(event) }
+            binding.nextEvent.isVisible = it != null
+            updateHomeAppsPadding()
+        }
         viewModel.weather.observe(viewLifecycleOwner) {
             populateWeather(it)
         }
@@ -258,6 +271,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         binding.date.setOnLongClickListener(this)
         binding.weather.setOnClickListener(this)
         binding.weather.setOnLongClickListener(this)
+        binding.nextEvent.setOnClickListener(this)
         binding.setDefaultLauncher.setOnClickListener(this)
         binding.setDefaultLauncher.setOnLongClickListener(this)
         binding.tvScreenTime.setOnClickListener(this)
@@ -300,9 +314,27 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         binding.weather.contentDescription = weather?.description
         binding.weather.setCompoundDrawablesRelativeWithIntrinsicBounds(weather?.symbol ?: 0, 0, 0, 0)
         binding.weather.isVisible = weather != null
-        // Keep the apps clear of the additional line
-        if (resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT)
-            binding.homeAppsLayout.updatePadding(top = (if (weather != null) 140 else 112).dpToPx())
+        updateHomeAppsPadding()
+    }
+
+    private fun populateSecondClock() {
+        val clock = binding.secondClock
+        // Hidden at home: the same time twice helps nobody
+        val show = hasOtherTime(prefs.secondClockZone, System.currentTimeMillis(), TimeZone.getDefault())
+        clock.isVisible = show
+        if (show) {
+            clock.timeZone = prefs.secondClockZone
+            clock.format24Hour = secondClockFormat(prefs.secondClockPlace, "HH:mm")
+            clock.format12Hour = secondClockFormat(prefs.secondClockPlace, "h:mm a")
+        }
+        updateHomeAppsPadding()
+    }
+
+    // Keeps the apps clear of the additional lines below the date
+    private fun updateHomeAppsPadding() {
+        if (resources.configuration.orientation != Configuration.ORIENTATION_PORTRAIT) return
+        val lines = listOf(binding.secondClock, binding.weather, binding.nextEvent).count { it.isVisible }
+        binding.homeAppsLayout.updatePadding(top = (112 + lines * 28).dpToPx())
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
@@ -347,7 +379,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
                 return@forEachIndexed
             }
             textView.visibility = View.VISIBLE
-            val isInstalled = setHomeAppText(
+            setHomeAppText(
                 textView,
                 prefs.getAppName(location),
                 prefs.getAppPackage(location),
@@ -355,7 +387,6 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
                 prefs.getIsShortcut(location),
                 prefs.getShortcutId(location)
             )
-            if (!isInstalled) prefs.clearHomeApp(location)
         }
     }
 
@@ -366,47 +397,35 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         userString: String,
         isShortcut: Boolean,
         shortcutId: String?,
-    ): Boolean {
-        // Get user handle for the app/shortcut
-        val userHandle = getUserHandleFromString(requireContext(), userString)
-
-        // If it's a shortcut, verify it still exists
-        if (isShortcut) {
-            val launcherApps = requireContext().getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
-
-            // Query for the specific shortcut
-            val query = LauncherApps.ShortcutQuery().apply {
-                setPackage(packageName)
-                setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED)
-            }
-
-            try {
-                val shortcuts = launcherApps.getShortcuts(query, userHandle)
-                // Check if our shortcut still exists
-                if (shortcuts?.any { it.id == shortcutId } == true) {
-                    textView.text = appName
-                    return true
-                }
-                textView.text = ""
-                return false
-            } catch (e: IllegalStateException) {
-                // The profile is paused or locked, so the shortcut is out of reach but not gone
-                textView.text = appName
-                return true
-            } catch (e: Exception) {
-                e.printStackTrace()
-                textView.text = ""
-                return false
-            }
+    ) {
+        if (packageName.isEmpty()) {
+            textView.text = ""
+            return
         }
-
-        // Regular app check
-        if (isPackageInstalled(requireContext(), packageName, userString)) {
-            textView.text = appName
-            return true
+        val isInstalled = try {
+            viewModel.isInstalled("$packageName|$userString|${shortcutId.orEmpty()}") {
+                if (isShortcut) isShortcutPinned(packageName, userString, shortcutId)
+                else isPackageInstalled(requireContext(), packageName, userString)
+            }
+        } catch (e: IllegalStateException) {
+            // The profile is paused or locked, so the shortcut is out of reach but not gone
+            true
+        } catch (e: Exception) {
+            e.printStackTrace()
+            false
         }
-        textView.text = ""
-        return false
+        // The setting itself stays, so an app that is installed again returns to its place
+        textView.text = if (isInstalled) appName else ""
+    }
+
+    private fun isShortcutPinned(packageName: String, userString: String, shortcutId: String?): Boolean {
+        val launcherApps = requireContext().getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
+        val query = LauncherApps.ShortcutQuery().apply {
+            setPackage(packageName)
+            setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED)
+        }
+        return launcherApps.getShortcuts(query, getUserHandleFromString(requireContext(), userString))
+            ?.any { it.id == shortcutId } == true
     }
 
     private fun hideHomeApps() = homeAppViews.forEach { it.visibility = View.GONE }

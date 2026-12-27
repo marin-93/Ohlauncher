@@ -6,8 +6,6 @@ import android.content.pm.ShortcutInfo
 import android.graphics.Rect
 import android.os.Build
 import android.os.UserHandle
-import android.text.Editable
-import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.Menu
 import android.view.View
@@ -23,12 +21,14 @@ import app.olauncher.R
 import app.olauncher.data.AppModel
 import app.olauncher.data.Constants
 import app.olauncher.databinding.AdapterAppDrawerBinding
+import app.olauncher.databinding.AdapterAppMenuBinding
+import app.olauncher.databinding.AdapterAppRenameBinding
 import app.olauncher.databinding.AdapterContactBinding
 import app.olauncher.databinding.AdapterPrivateSpaceHeaderBinding
 import app.olauncher.databinding.AdapterShortcutBinding
 import app.olauncher.helper.WHATSAPP_PACKAGE
 import app.olauncher.helper.appLabelMatches
-import app.olauncher.helper.contactNameMatches
+import app.olauncher.helper.contactMatches
 import app.olauncher.helper.dialNumber
 import app.olauncher.helper.getAppShortcuts
 import app.olauncher.helper.hideKeyboard
@@ -198,7 +198,7 @@ class AppDrawerAdapter(
                         .ifEmpty { findApps(otherListApps, charSearch) }
                         .toMutableList()
                     contacts.asSequence()
-                        .filter { contactNameMatches(it.appLabel, charSearch) }
+                        .filter { contactMatches(it.searchKeys, charSearch) }
                         .take(MAX_CONTACTS)
                         .toCollection(matches)
                     matches
@@ -377,6 +377,24 @@ class AppDrawerAdapter(
 
     class ViewHolder(private val binding: AdapterAppDrawerBinding) :
         RecyclerView.ViewHolder(binding.root) {
+
+        // Hardly any row ever opens its menu, so the views are only built once one does
+        private var menu: AdapterAppMenuBinding? = null
+        private var rename: AdapterAppRenameBinding? = null
+
+        private fun requireMenu(): AdapterAppMenuBinding =
+            menu ?: AdapterAppMenuBinding.bind(binding.menuStub.inflate()).also { menu = it }
+
+        private fun requireRename(): AdapterAppRenameBinding =
+            rename ?: AdapterAppRenameBinding.bind(binding.renameStub.inflate()).also { rename = it }
+
+        private fun showTitleOnly() {
+            binding.shortcutsLayout.removeAllViews()
+            menu?.root?.visibility = View.GONE
+            rename?.root?.visibility = View.GONE
+            binding.appTitle.visibility = View.VISIBLE
+        }
+
         fun bind(
             flag: Int,
             appLabelGravity: Int,
@@ -391,122 +409,84 @@ class AppDrawerAdapter(
             shortcutClickListener: (ShortcutInfo) -> Unit,
             shortcutPinListener: (ShortcutInfo) -> Unit,
         ) = with(binding) {
-            shortcutsLayout.removeAllViews()
-            appHideLayout.visibility = View.GONE
-            renameLayout.visibility = View.GONE
-            appTitle.visibility = View.VISIBLE
+            showTitleOnly()
 
             // Show indicators in title based on app type and state
-            appTitle.text = buildString {
-                append(appModel.appLabel)
-                if (appModel.isNew) append(" ✦")
-            }
+            appTitle.text = if (appModel.isNew) "${appModel.appLabel} ✦" else appModel.appLabel
             appTitle.gravity = appLabelGravity
             appTitle.alpha = if (isPaused) 0.5f else 1f
             otherProfileIndicator.isVisible = appModel.user != listUser && appModel.appPackage.isNotEmpty()
 
             appTitle.setOnClickListener { clickListener(appModel) }
-
             appTitle.setOnLongClickListener {
                 if (appModel.appPackage.isNotEmpty()) {
-                    appDelete.alpha = when (
-                        appModel is AppModel.PinnedShortcut || !root.context.isSystemApp(appModel.appPackage, appModel.user)
-                    ) {
-                        true -> 1.0f
-                        false -> 0.5f
-                    }
-                    appDelete.text = if (appModel is AppModel.PinnedShortcut)
-                        root.context.getString(R.string.remove)
-                    else
-                        root.context.getString(R.string.delete)
-                    appHide.text = if (flag == Constants.FLAG_HIDDEN_APPS)
-                        root.context.getString(R.string.adapter_show)
-                    else
-                        root.context.getString(R.string.adapter_hide)
-                    appTitle.visibility = View.INVISIBLE
-                    appHide.alpha = when (appModel is AppModel.PinnedShortcut) {
-                        true -> 0.5f
-                        false -> 1.0f
-                    }
-                    appHideLayout.visibility = View.VISIBLE
-                    // Only allow renaming non hidden apps
-                    appRename.isVisible = flag != Constants.FLAG_HIDDEN_APPS
+                    showMenu(flag, appModel, appDeleteListener, appInfoListener, appHideListener, appRenameListener)
                     if (appModel is AppModel.App && flag != Constants.FLAG_HIDDEN_APPS)
                         showShortcuts(appModel, appLabelGravity, shortcutClickListener, shortcutPinListener)
                 }
                 true
             }
+        }
 
-            // Configure rename behavior
-            appRename.setOnClickListener {
-                if (appModel.appPackage.isNotEmpty()) {
-                    etAppRename.hint = getAppName(etAppRename.context, appModel.appPackage, appModel.user)
-                    etAppRename.setText(appModel.appLabel)
-                    etAppRename.setSelectAllOnFocus(true)
-                    renameLayout.visibility = View.VISIBLE
-                    appHideLayout.visibility = View.GONE
-                    shortcutsLayout.removeAllViews()
-                    etAppRename.showKeyboard()
-                    etAppRename.imeOptions = EditorInfo.IME_ACTION_DONE
-                }
-            }
-            etAppRename.onFocusChangeListener = View.OnFocusChangeListener { _, hasFocus ->
-                appTitle.visibility = if (hasFocus) View.INVISIBLE else View.VISIBLE
-            }
-            etAppRename.addTextChangedListener(object : TextWatcher {
-                override fun afterTextChanged(s: Editable?) {
-                    etAppRename.hint = getAppName(etAppRename.context, appModel.appPackage, appModel.user)
-                }
+        private fun showMenu(
+            flag: Int,
+            appModel: AppModel,
+            appDeleteListener: (AppModel) -> Unit,
+            appInfoListener: (AppModel) -> Unit,
+            appHideListener: (AppModel, Int) -> Unit,
+            appRenameListener: (AppModel, String) -> Unit,
+        ) = with(requireMenu()) {
+            val isShortcut = appModel is AppModel.PinnedShortcut
+            val canDelete = isShortcut || !root.context.isSystemApp(appModel.appPackage, appModel.user)
+            appDelete.alpha = if (canDelete) 1.0f else 0.5f
+            appDelete.setText(if (isShortcut) R.string.remove else R.string.delete)
+            appHide.alpha = if (isShortcut) 0.5f else 1.0f
+            appHide.setText(if (flag == Constants.FLAG_HIDDEN_APPS) R.string.adapter_show else R.string.adapter_hide)
+            // Only allow renaming non hidden apps
+            appRename.isVisible = flag != Constants.FLAG_HIDDEN_APPS
 
-                override fun beforeTextChanged(
-                    s: CharSequence?,
-                    start: Int,
-                    count: Int,
-                    after: Int,
-                ) {
-                }
-
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                    etAppRename.hint = ""
-                }
-            })
-            etAppRename.setOnEditorActionListener { _, actionCode, _ ->
-                if (actionCode == EditorInfo.IME_ACTION_DONE) {
-                    val renameLabel = etAppRename.text.toString().trim()
-                    if (renameLabel.isNotBlank() && appModel.appPackage.isNotBlank()) {
-                        appRenameListener(appModel, renameLabel)
-                        renameLayout.visibility = View.GONE
-                    }
-                    true
-                }
-                false
-            }
-            tvSaveRename.setOnClickListener {
-                etAppRename.hideKeyboard()
-                val renameLabel = etAppRename.text.toString().trim()
-                if (renameLabel.isNotBlank() && appModel.appPackage.isNotBlank()) {
-                    appRenameListener(appModel, renameLabel)
-                    renameLayout.visibility = View.GONE
-                } else {
-                    appRenameListener(
-                        appModel,
-                        getAppName(etAppRename.context, appModel.appPackage, appModel.user)
-                    )
-                    renameLayout.visibility = View.GONE
-                }
-            }
-            appInfo.setOnClickListener { appInfoListener(appModel) }
             appDelete.setOnClickListener { appDeleteListener(appModel) }
-            appMenuClose.setOnClickListener {
-                shortcutsLayout.removeAllViews()
-                appHideLayout.visibility = View.GONE
-                appTitle.visibility = View.VISIBLE
-            }
-            appRenameClose.setOnClickListener {
-                renameLayout.visibility = View.GONE
-                appTitle.visibility = View.VISIBLE
-            }
+            appInfo.setOnClickListener { appInfoListener(appModel) }
             appHide.setOnClickListener { appHideListener(appModel, bindingAdapterPosition) }
+            appRename.setOnClickListener { showRename(appModel, appRenameListener) }
+            appMenuClose.setOnClickListener { showTitleOnly() }
+
+            binding.appTitle.visibility = View.INVISIBLE
+            root.visibility = View.VISIBLE
+        }
+
+        private fun showRename(
+            appModel: AppModel,
+            appRenameListener: (AppModel, String) -> Unit,
+        ) = with(requireRename()) {
+            showTitleOnly()
+            binding.appTitle.visibility = View.INVISIBLE
+            root.visibility = View.VISIBLE
+
+            // An empty field gives the app its own name back
+            val originalName = getAppName(root.context, appModel.appPackage, appModel.user)
+            fun save() {
+                etAppRename.hideKeyboard()
+                val newName = etAppRename.text.toString().trim()
+                appRenameListener(appModel, newName.ifEmpty { originalName })
+                showTitleOnly()
+            }
+
+            etAppRename.hint = originalName
+            etAppRename.imeOptions = EditorInfo.IME_ACTION_DONE
+            etAppRename.setText(appModel.appLabel)
+            etAppRename.setSelectAllOnFocus(true)
+            etAppRename.setOnEditorActionListener { _, actionCode, _ ->
+                val isDone = actionCode == EditorInfo.IME_ACTION_DONE
+                if (isDone) save()
+                isDone
+            }
+            tvSaveRename.setOnClickListener { save() }
+            appRenameClose.setOnClickListener {
+                etAppRename.hideKeyboard()
+                showTitleOnly()
+            }
+            etAppRename.showKeyboard()
         }
 
         private fun showShortcuts(

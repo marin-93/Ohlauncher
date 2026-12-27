@@ -47,6 +47,8 @@ sealed class AppModel : Comparable<AppModel> {
         val lookupKey: String,
         val numbers: List<ContactNumber>,
         val chats: List<WhatsAppChat>,
+        /** The name from each of its words on, prepared once so that typing stays fast */
+        val searchKeys: List<String>,
         override val user: UserHandle = android.os.Process.myUserHandle(),
     ) : AppModel() {
         override val key: CollationKey? = null

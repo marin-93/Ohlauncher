@@ -6,9 +6,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.LauncherActivityInfo
 import android.content.pm.LauncherApps
+import android.database.ContentObserver
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.UserHandle
 import android.os.UserManager
+import android.provider.ContactsContract
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.viewModelScope
@@ -18,22 +22,25 @@ import app.olauncher.data.Prefs
 import app.olauncher.helper.SingleLiveEvent
 import app.olauncher.helper.Weather
 import app.olauncher.helper.WeatherDisplay
-import app.olauncher.helper.WeatherPlace
+import app.olauncher.helper.NextEvent
+import app.olauncher.helper.Place
 import app.olauncher.helper.describeWeather
 import app.olauncher.helper.fetchWeather
 import app.olauncher.helper.formattedTimeSpent
 import app.olauncher.helper.getAppsList
 import app.olauncher.helper.getContacts
+import app.olauncher.helper.getNextEvent
 import app.olauncher.helper.getPrivateSpaceApps
 import app.olauncher.helper.getPrivateSpaceUserHandle
 import app.olauncher.helper.getWorkProfile
 import app.olauncher.helper.hasBeenHours
 import app.olauncher.helper.hasBeenMinutes
+import app.olauncher.helper.hasContactsPermission
 import app.olauncher.helper.isOlauncherDefault
 import app.olauncher.helper.isPackageInstalled
 import app.olauncher.helper.isPrivateSpaceLocked
 import app.olauncher.helper.isProfilePaused
-import app.olauncher.helper.searchWeatherPlaces
+import app.olauncher.helper.searchPlaces
 import app.olauncher.helper.setProfilePaused
 import app.olauncher.helper.showToast
 import app.olauncher.helper.usageStats.EventLogWrapper
@@ -43,6 +50,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Calendar
 
+
+private const val NEW_APPS_REFRESH_MINUTES = 10
+
+/** [places] is null if the search itself failed, e.g. without a connection. */
+class PlaceSearch(val forClock: Boolean, val places: List<Place>?)
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val appContext by lazy { application.applicationContext }
@@ -54,6 +66,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val updateSwipeApps = MutableLiveData<Any>()
     val appList = MutableLiveData<List<AppModel>?>()
     val hiddenApps = MutableLiveData<List<AppModel>?>()
+    private var appsJob: Job? = null
+    private var appsLoadedAt = 0L
+    private var appsIncludeHidden = false
+    private var profiles: List<UserHandle> = emptyList()
+    private val installedApps = HashMap<String, Boolean>()
     val isOlauncherDefault = MutableLiveData<Boolean>()
     val launcherResetFailed = MutableLiveData<Boolean>()
     val homeAppAlignment = MutableLiveData<Int>()
@@ -70,13 +87,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val workProfilePaused = MutableLiveData<Boolean>()
 
     val contacts = MutableLiveData<List<AppModel.Contact>>()
+    private var contactsObserver: ContentObserver? = null
+
+    val nextEvent = MutableLiveData<NextEvent?>()
 
     /** For the home screen, null when there is nothing to show */
     val weather = MutableLiveData<WeatherDisplay?>()
     private var weatherJob: Job? = null
 
-    /** Search results for the weather place; null means the search failed */
-    val weatherPlaces = SingleLiveEvent<List<WeatherPlace>?>()
+    /** Search results for the weather or the second clock */
+    val placeSearch = SingleLiveEvent<PlaceSearch>()
 
     // Suppress backToHomeScreen during Private Space lock/unlock auth
     var isPrivateSpaceToggling = false
@@ -86,6 +106,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // Handled by the activity, because the settings close as soon as another screen opens on top
     val requestContactsPermission = SingleLiveEvent<Unit?>()
+    val requestCalendarPermission = SingleLiveEvent<Unit?>()
     val createBackup = SingleLiveEvent<Unit?>()
     val restoreBackup = SingleLiveEvent<Unit?>()
     val addShortcut = SingleLiveEvent<LauncherActivityInfo>()
@@ -282,14 +303,50 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Shows the app list, from memory as long as nothing has changed since it was loaded. */
     fun getAppList(includeHiddenApps: Boolean = false) {
-        updateWorkProfile()
-        viewModelScope.launch {
-            val apps = getAppsList(appContext, prefs, includeRegularApps = true, includeHiddenApps)
-            appList.value = apps
-        }
-        getPrivateSpaceAppList()
+        if (appsJob?.isActive == true && appsIncludeHidden == includeHiddenApps) return
+        val hasNewApps = appList.value?.any { it.isNew } == true
+        val isCurrent = appsLoadedAt > 0
+                && appsIncludeHidden == includeHiddenApps
+                // New apps lose their star after an hour
+                && !(hasNewApps && appsLoadedAt.hasBeenMinutes(NEW_APPS_REFRESH_MINUTES))
+        if (!isCurrent) loadApps(includeHiddenApps)
     }
+
+    /** For changes to the apps, their names or their profiles. */
+    fun reloadApps() {
+        installedApps.clear()
+        profiles = currentProfiles()
+        updateWorkProfile()
+        getPrivateSpaceAppList()
+        loadApps(appsIncludeHidden)
+        refreshHome.value = true
+    }
+
+    fun hasPinnedShortcuts(packageName: String): Boolean =
+        appList.value?.any { it is AppModel.PinnedShortcut && it.appPackage == packageName } == true
+
+    /** One quick question to Android on every return to the launcher, instead of loading everything again. */
+    fun reloadIfProfilesChanged() {
+        if (currentProfiles() != profiles) reloadApps()
+    }
+
+    private fun currentProfiles(): List<UserHandle> =
+        (appContext.getSystemService(Context.USER_SERVICE) as UserManager).userProfiles
+
+    private fun loadApps(includeHiddenApps: Boolean) {
+        appsJob?.cancel()
+        appsIncludeHidden = includeHiddenApps
+        appsLoadedAt = 0L
+        appsJob = viewModelScope.launch {
+            appList.value = getAppsList(appContext, prefs, includeRegularApps = true, includeHiddenApps)
+            appsLoadedAt = System.currentTimeMillis()
+        }
+    }
+
+    /** Remembers for the home screen which of its apps exist. */
+    fun isInstalled(key: String, check: () -> Boolean): Boolean = installedApps.getOrPut(key, check)
 
     fun getHiddenApps() {
         viewModelScope.launch {
@@ -299,7 +356,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun isOlauncherDefault() {
-        isOlauncherDefault.value = isOlauncherDefault(appContext)
+        val isDefault = isOlauncherDefault(appContext)
+        // Only the default launcher gets to see shortcuts, so the list may have grown
+        if (isDefault && isOlauncherDefault.value == false) reloadApps()
+        isOlauncherDefault.value = isDefault
     }
 
     fun updateWorkProfile() {
@@ -319,12 +379,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun isPausedWorkApp(userString: String): Boolean =
         workProfilePaused.value == true && workProfile?.toString() == userString
 
+    /** Loads the contacts once and then only again after one has changed. */
     fun loadContacts() {
-        if (!prefs.searchContacts) {
+        if (!prefs.searchContacts || !appContext.hasContactsPermission()) {
+            forgetContacts()
             contacts.value = emptyList()
             return
         }
+        if (contactsObserver != null) return
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) = forgetContacts()
+        }
+        contactsObserver = observer
+        appContext.contentResolver.registerContentObserver(ContactsContract.Contacts.CONTENT_URI, true, observer)
         viewModelScope.launch { contacts.value = getContacts(appContext) }
+    }
+
+    fun forgetContacts() {
+        contactsObserver?.let { appContext.contentResolver.unregisterContentObserver(it) }
+        contactsObserver = null
+    }
+
+    override fun onCleared() {
+        forgetContacts()
+        super.onCleared()
+    }
+
+    fun refreshNextEvent() {
+        if (!prefs.showNextEvent) {
+            nextEvent.value = null
+            return
+        }
+        viewModelScope.launch { nextEvent.value = getNextEvent(appContext) }
     }
 
     fun refreshWeather() {
@@ -351,11 +437,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             else appContext.describeWeather(Weather(prefs.weatherTemperature, prefs.weatherCode, prefs.weatherIsDay))
     }
 
-    fun findWeatherPlaces(name: String) {
-        viewModelScope.launch { weatherPlaces.value = searchWeatherPlaces(name) }
+    fun findPlaces(name: String, forClock: Boolean) {
+        viewModelScope.launch { placeSearch.value = PlaceSearch(forClock, searchPlaces(name)) }
     }
 
-    fun setWeatherPlace(place: WeatherPlace?) {
+    fun setWeatherPlace(place: Place?) {
         weatherJob?.cancel()
         prefs.setWeatherPlace(place?.name.orEmpty(), place?.latitude.orEmpty(), place?.longitude.orEmpty())
         refreshWeather()
@@ -396,7 +482,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun getPrivateSpaceAppList() {
         viewModelScope.launch {
-            val handle = getPrivateSpaceUserHandle(appContext)
+            val handle = withContext(Dispatchers.IO) { getPrivateSpaceUserHandle(appContext) }
             privateSpaceAvailable.value = handle != null
             if (handle != null) {
                 privateSpaceLocked.value = isPrivateSpaceLocked(appContext, handle)

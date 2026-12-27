@@ -87,6 +87,7 @@ suspend fun getContacts(context: Context): List<AppModel.Contact> = withContext(
                 lookupKey = entry.lookupKey,
                 numbers = entry.numbers,
                 chats = entry.chats,
+                searchKeys = contactSearchKeys(entry.name),
             )
         }
         .sortedWith(compareBy(collator) { it.appLabel })

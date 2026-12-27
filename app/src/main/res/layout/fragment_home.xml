@@ -40,6 +40,20 @@
             android:textSize="@dimen/date_size"
             tools:text="Thu, 30 Dec" />
 
+        <TextClock
+            android:id="@+id/secondClock"
+            style="@style/TextDefault"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:maxLines="1"
+            android:paddingHorizontal="3dp"
+            android:paddingVertical="2dp"
+            android:textSize="@dimen/date_size"
+            android:visibility="gone"
+            tools:text="Bern 21:54"
+            tools:visibility="visible" />
+
         <TextView
             android:id="@+id/weather"
             style="@style/TextDefault"
@@ -54,6 +68,21 @@
             android:visibility="gone"
             tools:drawableStart="@drawable/ic_weather_cloud"
             tools:text="12°"
+            tools:visibility="visible" />
+
+        <TextView
+            android:id="@+id/nextEvent"
+            style="@style/TextDefault"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:paddingHorizontal="3dp"
+            android:paddingVertical="2dp"
+            android:textSize="@dimen/date_size"
+            android:visibility="gone"
+            tools:text="14:00 Zahnarzt"
             tools:visibility="visible" />
     </LinearLayout>
 

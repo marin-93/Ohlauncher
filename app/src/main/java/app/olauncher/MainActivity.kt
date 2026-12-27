@@ -31,8 +31,8 @@ import app.olauncher.data.Prefs
 import app.olauncher.databinding.ActivityMainBinding
 import app.olauncher.helper.Backup
 import app.olauncher.helper.getColorFromAttr
-import app.olauncher.helper.hasBeenHours
 import app.olauncher.helper.hasBeenMinutes
+import app.olauncher.helper.hasCalendarPermission
 import app.olauncher.helper.hasContactsPermission
 import app.olauncher.helper.isDefaultLauncher
 import app.olauncher.helper.OlDialog
@@ -65,6 +65,12 @@ class MainActivity : AppCompatActivity() {
     private val contactsPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         prefs.searchContacts = granted
         if (!granted) showToast(R.string.contacts_permission_denied)
+        viewModel.settingsChanged.value = Unit
+    }
+
+    private val calendarPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        prefs.showNextEvent = granted
+        if (!granted) showToast(R.string.calendar_permission_denied)
         viewModel.settingsChanged.value = Unit
     }
 
@@ -123,7 +129,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         initObservers(viewModel)
-        viewModel.getAppList()
+        // Also after a change of language or a restored backup, which both create the activity again
+        viewModel.reloadApps()
         registerShortcutCallback()
         setupOrientation()
 
@@ -136,8 +143,7 @@ class MainActivity : AppCompatActivity() {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 viewModel.isPrivateSpaceToggling = false
-                viewModel.updateWorkProfile()
-                viewModel.getPrivateSpaceAppList()
+                viewModel.reloadApps()
             }
         }
         val filter = IntentFilter().apply {
@@ -160,40 +166,45 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
-        restartLauncherOrCheckTheme()
+        checkTheme()
     }
 
     override fun onResume() {
         super.onResume()
         isResumed = true
         viewModel.isPrivateSpaceToggling = false
+        viewModel.reloadIfProfilesChanged()
         viewModel.getAppList()
     }
 
     private fun registerShortcutCallback() {
         val launcherApps = getSystemService(LauncherApps::class.java)
         launcherAppsCallback = object : LauncherApps.Callback() {
-            override fun onPackageRemoved(packageName: String, user: android.os.UserHandle) = Unit
-            override fun onPackageAdded(packageName: String, user: android.os.UserHandle) = Unit
-            override fun onPackageChanged(packageName: String, user: android.os.UserHandle) = Unit
+            override fun onPackageRemoved(packageName: String, user: android.os.UserHandle) = viewModel.reloadApps()
+            override fun onPackageAdded(packageName: String, user: android.os.UserHandle) = viewModel.reloadApps()
+            override fun onPackageChanged(packageName: String, user: android.os.UserHandle) = viewModel.reloadApps()
             override fun onPackagesAvailable(
                 packageNames: Array<out String>,
                 user: android.os.UserHandle,
                 replacing: Boolean,
-            ) = Unit
+            ) = viewModel.reloadApps()
 
             override fun onPackagesUnavailable(
                 packageNames: Array<out String>,
                 user: android.os.UserHandle,
                 replacing: Boolean,
-            ) = Unit
+            ) {
+                // While an app is being updated it is only gone for a moment
+                if (!replacing) viewModel.reloadApps()
+            }
 
             override fun onShortcutsChanged(
                 packageName: String,
                 shortcuts: MutableList<ShortcutInfo>,
                 user: android.os.UserHandle,
             ) {
-                viewModel.getAppList()
+                // Many apps update their shortcuts all the time, only pinned ones are in the list
+                if (shortcuts.any { it.isPinned } || viewModel.hasPinnedShortcuts(packageName)) viewModel.reloadApps()
             }
         }
         launcherApps.registerCallback(launcherAppsCallback!!)
@@ -236,6 +247,9 @@ class MainActivity : AppCompatActivity() {
         }
         viewModel.requestContactsPermission.observe(this) {
             contactsPermission.launch(Manifest.permission.READ_CONTACTS)
+        }
+        viewModel.requestCalendarPermission.observe(this) {
+            calendarPermission.launch(Manifest.permission.READ_CALENDAR)
         }
         viewModel.createBackup.observe(this) {
             val date = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date())
@@ -308,8 +322,9 @@ class MainActivity : AppCompatActivity() {
             showToast(R.string.backup_invalid)
             return
         }
-        // The contacts permission isn't part of a backup
+        // Permissions aren't part of a backup
         if (prefs.searchContacts && !hasContactsPermission()) prefs.searchContacts = false
+        if (prefs.showNextEvent && !hasCalendarPermission()) prefs.showNextEvent = false
         showToast(R.string.backup_restored)
         recreate()
     }
@@ -336,7 +351,7 @@ class MainActivity : AppCompatActivity() {
             false
         }
         showToast(if (pinned) R.string.shortcut_pinned else R.string.shortcut_pin_failed)
-        viewModel.getAppList()
+        viewModel.reloadApps()
     }
 
     @SuppressLint("SourceLockedOrientationActivity")
@@ -361,15 +376,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun restartLauncherOrCheckTheme(forceRestart: Boolean = false) {
-        if (forceRestart || prefs.launcherRestartTimestamp.hasBeenHours(4)) {
-            prefs.launcherRestartTimestamp = System.currentTimeMillis()
-            cacheDir.deleteRecursively()
-            recreate()
-        } else
-            checkTheme()
-    }
-
     private fun checkTheme() {
         timerJob?.cancel()
         timerJob = lifecycleScope.launch {
@@ -378,8 +384,10 @@ class MainActivity : AppCompatActivity() {
                 (prefs.appTheme == AppCompatDelegate.MODE_NIGHT_YES && getColorFromAttr(R.attr.primaryColor) != getColor(R.color.white))
                         || (prefs.appTheme == AppCompatDelegate.MODE_NIGHT_NO && getColorFromAttr(R.attr.primaryColor) != getColor(R.color.black))
             // If recreating doesn't fix the theme (e.g. an OEM ROM overriding it), don't recreate in an endless loop (#734)
-            if (themeMismatch && prefs.launcherRestartTimestamp.hasBeenMinutes(1))
-                restartLauncherOrCheckTheme(true)
+            if (themeMismatch && prefs.launcherRestartTimestamp.hasBeenMinutes(1)) {
+                prefs.launcherRestartTimestamp = System.currentTimeMillis()
+                recreate()
+            }
         }
     }
 

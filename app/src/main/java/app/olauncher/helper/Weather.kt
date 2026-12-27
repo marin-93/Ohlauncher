@@ -18,7 +18,13 @@ data class Weather(val temperature: Float, val code: Int, val isDay: Boolean)
 /** What the home screen shows: a symbol, if the weather has one, next to the temperature. */
 data class WeatherDisplay(val temperature: String, @DrawableRes val symbol: Int, val description: String)
 
-data class WeatherPlace(val name: String, val region: String, val latitude: String, val longitude: String)
+data class Place(
+    val name: String,
+    val region: String,
+    val latitude: String,
+    val longitude: String,
+    val timeZone: String,
+)
 
 private const val FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 private const val PLACES_URL = "https://geocoding-api.open-meteo.com/v1/search"
@@ -56,19 +62,19 @@ fun isAroundSwitzerland(latitude: String, longitude: String): Boolean {
 }
 
 /** Places matching a name or postcode. Null means the search itself failed, e.g. without a connection. */
-suspend fun searchWeatherPlaces(name: String): List<WeatherPlace>? = withContext(Dispatchers.IO) {
+suspend fun searchPlaces(name: String): List<Place>? = withContext(Dispatchers.IO) {
     val query = URLEncoder.encode(name.trim(), "UTF-8")
     val language = Locale.getDefault().language
     httpGet("$PLACES_URL?name=$query&count=6&language=$language&format=json")?.let { parsePlaces(it) }
 }
 
-fun parsePlaces(json: String): List<WeatherPlace>? {
+fun parsePlaces(json: String): List<Place>? {
     return try {
         // The API leaves "results" out when nothing matches
         val results = JSONObject(json).optJSONArray("results") ?: return emptyList()
         (0 until results.length()).map { index ->
             val place = results.getJSONObject(index)
-            WeatherPlace(
+            Place(
                 name = place.getString("name"),
                 region = listOf(place.optString("admin1"), place.optString("country"))
                     .filter { it.isNotBlank() }
@@ -76,6 +82,7 @@ fun parsePlaces(json: String): List<WeatherPlace>? {
                 // About 1 km precise, which is plenty for the weather
                 latitude = String.format(Locale.ROOT, "%.2f", place.getDouble("latitude")),
                 longitude = String.format(Locale.ROOT, "%.2f", place.getDouble("longitude")),
+                timeZone = place.optString("timezone"),
             )
         }
     } catch (e: Exception) {
