@@ -51,6 +51,7 @@ import app.olauncher.helper.openCameraApp
 import app.olauncher.helper.openDialerApp
 import app.olauncher.helper.openEvent
 import app.olauncher.helper.openUrl
+import app.olauncher.helper.openWorldClock
 import app.olauncher.helper.screenTimeSymbol
 import app.olauncher.helper.searchWithGoogle
 import app.olauncher.helper.secondClockFormat
@@ -352,6 +353,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
             row.placeClock.format24Hour = secondClockFormat(place, "HH:mm")
             row.placeClock.format12Hour = secondClockFormat(place, "h:mm a")
             showWeather(row.placeWeather, viewModel.placeWeather.value?.get(index + 1))
+            row.placeClock.setOnClickListener { openWorldClock(requireContext()) }
             row.placeWeather.setOnClickListener { openPlaceWeather(place) }
         }
         fitHomeApps()

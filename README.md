@@ -12,7 +12,7 @@ Ein minimalistischer Android-Launcher nur mit Text: Privat und Arbeit sauber get
 - Wetter neben dem Datum, für einen festen Ort oder den aktuellen Standort.
 - Zwei eigene Orte: An einem siehst du Uhrzeit und Wetter des anderen, unterwegs die von beiden.
 - Nächster Termin aus dem Kalender.
-- Bildschirmzeit in Minuten mit einem Gesicht, das bei 30, 60 und 120 Minuten schlechter gelaunt wird.
+- Bildschirmzeit in Minuten. Ab 30 Minuten kommt ein Gesicht dazu, das bei 60 und 120 schlechter gelaunt wird.
 
 **App-Liste**
 

@@ -347,6 +347,17 @@ fun openAlarmApp(context: Context) {
     }
 }
 
+/** The clock app's page with the world clocks. Clock apps based on Android's own one know this action. */
+fun openWorldClock(context: Context) {
+    val showClock = Intent(Constants.ACTION_SHOW_WORLD_CLOCK).setPackage(Constants.CLOCK_PACKAGE)
+    // Without the page at least the right app, and without Google's app any other one
+    val clockApp = context.packageManager.getLaunchIntentForPackage(Constants.CLOCK_PACKAGE)
+    for (intent in listOfNotNull(showClock, clockApp)) {
+        if (runCatching { context.startActivity(intent) }.isSuccess) return
+    }
+    openAlarmApp(context)
+}
+
 fun openCalendar(context: Context) {
     try {
         val calendarUri = CalendarContract.CONTENT_URI
