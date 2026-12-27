@@ -11,8 +11,8 @@ Ein minimalistischer Android-Launcher, der auf [Olauncher](https://github.com/ta
 - **Bildschirmzeit** in Minuten mit einem Gesicht, das bei 30, 60 und 120 Minuten schlechter gelaunt wird.
 - **Kontakte in der Suche** mit Anruf, WhatsApp und SMS.
 - **Verknüpfungen:** Langes Drücken auf eine App zeigt ihre Verknüpfungen. Unter «Verknüpfung hinzufügen» gibt es solche, die man zuerst einrichtet.
-- **A–Z-Leiste**, bis zu 10 Apps auf dem Startbildschirm, Backup und Wiederherstellung.
-- **Entfernt:** tägliches Hintergrundbild, Websuche, Sperren per Doppeltipp, Werbung und Bewertungsaufrufe.
+- Bis zu 10 Apps auf dem Startbildschirm, Backup und Wiederherstellung.
+- **Entfernt:** Querformat, alle Sprachen ausser Deutsch, Englisch und brasilianischem Portugiesisch, tägliches Hintergrundbild, Websuche, Sperren per Doppeltipp, Werbung und Bewertungsaufrufe.
 
 ## Datenschutz
 

@@ -32,7 +32,6 @@ import app.olauncher.helper.contactMatches
 import app.olauncher.helper.dialNumber
 import app.olauncher.helper.getAppShortcuts
 import app.olauncher.helper.hideKeyboard
-import app.olauncher.helper.indexLetter
 import app.olauncher.helper.isPackageInstalled
 import app.olauncher.helper.isSystemApp
 import app.olauncher.helper.openContact
@@ -107,6 +106,10 @@ class AppDrawerAdapter(
 
     /** Paused work apps are shown dimmed */
     var isListPaused = false
+
+    // Counts up with every new list. A search that was still running for the previous one is ignored
+    @Volatile
+    private var listVersion = 0
 
     // The contact whose actions are shown
     private var openContactId: Long? = null
@@ -196,6 +199,7 @@ class AppDrawerAdapter(
     private fun createAppFilter(): Filter {
         return object : Filter() {
             override fun performFiltering(charSearch: CharSequence?): FilterResults {
+                val version = listVersion
                 autoLaunch = allowAutoLaunch && (charSearch?.startsWith(" ")?.not() ?: true)
 
                 val appFilteredList = if (charSearch.isNullOrBlank()) appsList else {
@@ -211,12 +215,14 @@ class AppDrawerAdapter(
 
                 val filterResults = FilterResults()
                 filterResults.values = appFilteredList
+                filterResults.count = version
                 return filterResults
             }
 
             @Suppress("UNCHECKED_CAST")
             override fun publishResults(constraint: CharSequence?, results: FilterResults?) {
-                results?.values?.let {
+                if (results?.count != listVersion) return
+                results.values?.let {
                     val items = it as MutableList<AppModel>
                     appFilteredList = items
                     submitList(appFilteredList) {
@@ -273,6 +279,7 @@ class AppDrawerAdapter(
                 user = android.os.Process.myUserHandle()
             )
         )
+        listVersion++
         this.appsList = appsList
         this.appFilteredList = appsList
         submitList(appsList)
@@ -286,17 +293,6 @@ class AppDrawerAdapter(
         }
         val contact = appFilteredList.firstOrNull { it is AppModel.Contact } as? AppModel.Contact ?: return
         if (contact.contactId != openContactId) toggleContact(contact)
-    }
-
-    /** Letters of the full list with the position of their first app. Private Space apps aren't indexed. */
-    fun getLetterPositions(): Map<String, Int> {
-        val positions = LinkedHashMap<String, Int>()
-        for ((index, app) in appsList.withIndex()) {
-            if (app is AppModel.PrivateSpaceHeader) break
-            if (app.appPackage.isEmpty() || app is AppModel.AppShortcut) continue
-            positions.getOrPut(indexLetter(app.appLabel)) { index }
-        }
-        return positions
     }
 
     class PrivateSpaceHeaderViewHolder(private val binding: AdapterPrivateSpaceHeaderBinding) :

@@ -67,7 +67,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private var timerJob: Job? = null
     private var isResumed = false
-    private var profileReceiver: BroadcastReceiver? = null
+    private var systemReceiver: BroadcastReceiver? = null
     private var launcherAppsCallback: LauncherApps.Callback? = null
     private var messageDialog: OlDialog? = null
 
@@ -152,12 +152,16 @@ class MainActivity : AppCompatActivity() {
 
         window.addFlags(FLAG_LAYOUT_NO_LIMITS)
 
-        registerProfileReceiver()
+        registerSystemReceiver()
     }
 
-    private fun registerProfileReceiver() {
+    private fun registerSystemReceiver() {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action == Intent.ACTION_AIRPLANE_MODE_CHANGED) {
+                    if (!intent.getBooleanExtra("state", true)) viewModel.onFlightModeEnded()
+                    return
+                }
                 viewModel.isPrivateSpaceToggling = false
                 viewModel.reloadApps()
             }
@@ -167,6 +171,7 @@ class MainActivity : AppCompatActivity() {
             addAction(Intent.ACTION_MANAGED_PROFILE_UNAVAILABLE)
             addAction(Intent.ACTION_MANAGED_PROFILE_ADDED)
             addAction(Intent.ACTION_MANAGED_PROFILE_REMOVED)
+            addAction(Intent.ACTION_AIRPLANE_MODE_CHANGED)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
                 addAction(Intent.ACTION_PROFILE_AVAILABLE)
                 addAction(Intent.ACTION_PROFILE_UNAVAILABLE)
@@ -177,7 +182,7 @@ class MainActivity : AppCompatActivity() {
             registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
         else
             registerReceiver(receiver, filter)
-        profileReceiver = receiver
+        systemReceiver = receiver
     }
 
     override fun onStart() {
@@ -477,7 +482,7 @@ class MainActivity : AppCompatActivity() {
         launcherAppsCallback?.let {
             getSystemService(LauncherApps::class.java).unregisterCallback(it)
         }
-        profileReceiver?.let {
+        systemReceiver?.let {
             try {
                 unregisterReceiver(it)
             } catch (_: Exception) {

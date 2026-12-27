@@ -63,7 +63,6 @@ class AppDrawerFragment : BaseFragment() {
 
     // The list always opens with the personal apps
     private var showWorkApps = false
-    private var letterPositions: Map<String, Int> = emptyMap()
 
     // Opening the list delivers several values at once; they are combined into a single update
     private var redrawRows = false
@@ -159,7 +158,6 @@ class AppDrawerFragment : BaseFragment() {
                 try {
                     adapter.allowAutoLaunch = !isSearchComposing()
                     adapter.filter.filter(newText)
-                    updateAzIndex()
                     binding.appRename.visibility =
                         if (canRename && newText.isNotBlank()) View.VISIBLE else View.GONE
                     return true
@@ -429,11 +427,15 @@ class AppDrawerFragment : BaseFragment() {
         adapter.setAppList(combined)
         if (!binding.search.query.isNullOrBlank()) adapter.filter.filter(binding.search.query)
         updateProfileBar(hasWorkApps)
-        updateAzIndex()
     }
 
     private fun updateProfileBar(hasWorkApps: Boolean) = with(binding) {
-        profileBar.isVisible = hasWorkApps
+        // The settings button makes the bar useful without a work profile as well
+        val isAppList = flag == Constants.FLAG_LAUNCH_APP
+        profileBar.isVisible = hasWorkApps || isAppList
+        openSettings.isVisible = isAppList
+        profilePersonal.isVisible = hasWorkApps
+        profileWork.isVisible = hasWorkApps
         profilePersonal.alpha = if (showWorkApps) 0.5f else 1f
         profileWork.alpha = if (showWorkApps) 1f else 0.5f
         val paused = viewModel.workProfilePaused.value == true
@@ -445,7 +447,7 @@ class AppDrawerFragment : BaseFragment() {
     private fun initSwipe() {
         val detector = GestureDetector(requireContext(), object : GestureDetector.SimpleOnGestureListener() {
             override fun onFling(start: MotionEvent?, end: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
-                if (start == null || !binding.profileBar.isVisible) return false
+                if (start == null || !binding.profileWork.isVisible) return false
                 val distanceX = abs(end.x - start.x)
                 val distanceY = abs(end.y - start.y)
                 if (distanceX < MIN_SWIPE_DP.dpToPx() || distanceX < 2 * distanceY) return false
@@ -463,18 +465,9 @@ class AppDrawerFragment : BaseFragment() {
     private fun showProfile(work: Boolean) {
         if (showWorkApps == work) return
         showWorkApps = work
-        binding.search.setQuery("", false)
+        if (!binding.search.query.isNullOrEmpty()) binding.search.setQuery("", false)
         updateCombinedAppList()
         binding.recyclerView.scrollToPosition(0)
-    }
-
-    // Only for the full list; a search result is short enough without it
-    private fun updateAzIndex() {
-        val show = prefs.showAzIndex && flag != Constants.FLAG_HIDDEN_APPS && binding.search.query.isNullOrBlank()
-        binding.azIndex.isVisible = show
-        if (!show) return
-        letterPositions = adapter.getLetterPositions()
-        binding.azIndex.setLetters(letterPositions.keys.toList())
     }
 
     private fun initClickListeners() {
@@ -487,9 +480,9 @@ class AppDrawerFragment : BaseFragment() {
         binding.profilePersonal.setOnClickListener { showProfile(work = false) }
         binding.profileWork.setOnClickListener { showProfile(work = true) }
         binding.profilePause.setOnClickListener { viewModel.toggleWorkProfile() }
-        binding.azIndex.onLetterSelected = { letter ->
+        binding.openSettings.setOnClickListener {
             binding.search.hideKeyboard()
-            letterPositions[letter]?.let { linearLayoutManager.scrollToPositionWithOffset(it, 0) }
+            findNavController().navigate(R.id.action_appListFragment_to_settingsFragment2)
         }
         binding.appRename.setOnClickListener {
             val name = binding.search.query.toString().trim()
