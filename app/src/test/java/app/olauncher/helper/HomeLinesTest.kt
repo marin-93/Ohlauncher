@@ -49,9 +49,10 @@ class HomeLinesTest {
     }
 
     @Test
-    fun `the face changes at 30, 60 and 120 minutes`() {
+    fun `a face appears at 30 minutes and changes at 60 and 120`() {
         val faces = listOf(0, 29, 30, 59, 60, 119, 120, 600).map { screenTimeSymbol(it) }
-        assertEquals(faces[0], faces[1])
+        assertEquals(0, faces[0])
+        assertEquals(0, faces[1])
         assertEquals(faces[2], faces[3])
         assertEquals(faces[4], faces[5])
         assertEquals(faces[6], faces[7])

@@ -179,10 +179,10 @@ fun Context.appUsagePermissionGranted(): Boolean {
     ) == AppOpsManager.MODE_ALLOWED
 }
 
-/** A face for today's screen time: up to 30 minutes is great, up to an hour okay, up to two bad. */
+/** A face for today's screen time: none up to 30 minutes, up to an hour okay, up to two bad. */
 @DrawableRes
 fun screenTimeSymbol(minutes: Int): Int = when {
-    minutes < 30 -> R.drawable.ic_screen_time_great
+    minutes < 30 -> 0
     minutes < 60 -> R.drawable.ic_screen_time_okay
     minutes < 120 -> R.drawable.ic_screen_time_bad
     else -> R.drawable.ic_screen_time_awful
