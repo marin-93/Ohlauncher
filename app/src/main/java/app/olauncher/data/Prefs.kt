@@ -5,7 +5,7 @@ import android.content.SharedPreferences
 import android.view.Gravity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.edit
-import app.olauncher.helper.SecondClock
+import app.olauncher.helper.HomePlace
 
 class Prefs(context: Context) {
     private val PREFS_FILENAME = "app.olauncher"
@@ -23,6 +23,8 @@ class Prefs(context: Context) {
     private val SECOND_CLOCK_PLACE = "SECOND_CLOCK_PLACE"
     private val SECOND_CLOCK_ZONE = "SECOND_CLOCK_ZONE"
     private val SECOND_CLOCK_COUNTRY = "SECOND_CLOCK_COUNTRY"
+    private val SECOND_CLOCK_LATITUDE = "SECOND_CLOCK_LATITUDE"
+    private val SECOND_CLOCK_LONGITUDE = "SECOND_CLOCK_LONGITUDE"
     private val WEATHER_PLACE = "WEATHER_PLACE"
     private val WEATHER_AT_LOCATION = "WEATHER_AT_LOCATION"
     private val WEATHER_LATITUDE = "WEATHER_LATITUDE"
@@ -102,26 +104,31 @@ class Prefs(context: Context) {
         get() = prefs.getBoolean(SHOW_NEXT_EVENT, false)
         set(value) = prefs.edit { putBoolean(SHOW_NEXT_EVENT, value) }
 
-    /** The place in this slot (1 or 2) for the second clock, or null if it is empty */
-    fun getSecondClock(slot: Int): SecondClock? {
-        val name = prefs.getString(clockKey(SECOND_CLOCK_PLACE, slot), "").toString()
+    /** The place in this slot (1 or 2), or null if it is empty */
+    fun getHomePlace(slot: Int): HomePlace? {
+        fun read(key: String) = prefs.getString(clockKey(key, slot), "").toString()
+        val name = read(SECOND_CLOCK_PLACE)
         if (name.isEmpty()) return null
-        return SecondClock(
+        return HomePlace(
             name = name,
-            timeZone = prefs.getString(clockKey(SECOND_CLOCK_ZONE, slot), "").toString(),
-            country = prefs.getString(clockKey(SECOND_CLOCK_COUNTRY, slot), "").toString(),
+            timeZone = read(SECOND_CLOCK_ZONE),
+            country = read(SECOND_CLOCK_COUNTRY),
+            latitude = read(SECOND_CLOCK_LATITUDE),
+            longitude = read(SECOND_CLOCK_LONGITUDE),
         )
     }
 
-    fun setSecondClock(slot: Int, clock: SecondClock?) = prefs.edit {
-        putString(clockKey(SECOND_CLOCK_PLACE, slot), clock?.name.orEmpty())
-        putString(clockKey(SECOND_CLOCK_ZONE, slot), clock?.timeZone.orEmpty())
-        putString(clockKey(SECOND_CLOCK_COUNTRY, slot), clock?.country.orEmpty())
+    fun setHomePlace(slot: Int, place: HomePlace?) = prefs.edit {
+        putString(clockKey(SECOND_CLOCK_PLACE, slot), place?.name.orEmpty())
+        putString(clockKey(SECOND_CLOCK_ZONE, slot), place?.timeZone.orEmpty())
+        putString(clockKey(SECOND_CLOCK_COUNTRY, slot), place?.country.orEmpty())
+        putString(clockKey(SECOND_CLOCK_LATITUDE, slot), place?.latitude.orEmpty())
+        putString(clockKey(SECOND_CLOCK_LONGITUDE, slot), place?.longitude.orEmpty())
     }
 
     private fun clockKey(key: String, slot: Int) = if (slot == 1) key else "${key}_$slot"
 
-    val secondClocks: List<SecondClock> get() = listOfNotNull(getSecondClock(1), getSecondClock(2))
+    val homePlaces: List<HomePlace> get() = listOfNotNull(getHomePlace(1), getHomePlace(2))
 
     // Weather is for a fixed place, for wherever the phone is, or off if neither is set
     val weatherPlace: String get() = prefs.getString(WEATHER_PLACE, "").toString()

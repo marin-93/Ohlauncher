@@ -205,9 +205,9 @@
     <string name="weather_place_message">For which place should the weather be shown?</string>
     <string name="place_not_found">No place found</string>
     <string name="place_search_failed">Search failed. Are you online?</string>
-    <string name="second_clock">Second clock</string>
-    <string name="second_clock_message">Whichever of the two places you are not at is shown, with the flag of its country.</string>
-    <string name="second_clock_same_time">Same time as here. Add the second place, or the clock appears when you travel.</string>
+    <string name="second_clock">My two places</string>
+    <string name="second_clock_message">At one of them you see the time of the other, anywhere else the times of both.</string>
+    <string name="second_place_missing">Now add the second place</string>
     <string name="next_event">Next event</string>
     <string name="event_tomorrow">Tomorrow %1$s %2$s</string>
     <string name="event_without_title">Event</string>
@@ -232,6 +232,10 @@
     <string name="second_clock_choose">Choose place %1$d…</string>
     <string name="add_pair_app">Add next to it</string>
     <string name="select_pair_app">Next to it</string>
+    <string name="minutes">%1$d min</string>
+    <string name="app_info">App info</string>
+    <string name="screen_time_access">Usage access</string>
+    <string name="screen_time_steps">1. Tap \'Usage access\' and try the switch. If it is blocked, close the notice.\n\n2. Come back here and tap \'App info\'. At the top right, choose ⋮ and then \'Allow restricted settings\'.\n\n3. Tap \'Usage access\' again. The switch now works.\n\nEverything stays on your phone.</string>
     <string name="weather_clear">clear</string>
     <string name="weather_mainly_clear">mostly clear</string>
     <string name="weather_partly_cloudy">partly cloudy</string>

@@ -166,9 +166,9 @@
     <string name="weather_place_message">Für welchen Ort soll das Wetter angezeigt werden?</string>
     <string name="place_not_found">Kein Ort gefunden</string>
     <string name="place_search_failed">Suche fehlgeschlagen. Bist du online?</string>
-    <string name="second_clock">Zweite Uhrzeit</string>
-    <string name="second_clock_message">Angezeigt wird immer der Ort, an dem du gerade nicht bist, mit der Flagge des Landes.</string>
-    <string name="second_clock_same_time">Gleiche Zeit wie hier. Trag noch den zweiten Ort ein, sonst erscheint die Uhr erst auf Reisen.</string>
+    <string name="second_clock">Meine zwei Orte</string>
+    <string name="second_clock_message">Bist du an einem davon, siehst du die Zeit des anderen. Anderswo siehst du beide.</string>
+    <string name="second_place_missing">Trag jetzt noch den zweiten Ort ein</string>
     <string name="next_event">Nächster Termin</string>
     <string name="event_tomorrow">Morgen %1$s %2$s</string>
     <string name="event_without_title">Termin</string>
@@ -193,6 +193,10 @@
     <string name="second_clock_choose">Ort %1$d wählen…</string>
     <string name="add_pair_app">Daneben hinzufügen</string>
     <string name="select_pair_app">Was kommt daneben?</string>
+    <string name="minutes">%1$d min</string>
+    <string name="app_info">App-Info</string>
+    <string name="screen_time_access">Zugriff</string>
+    <string name="screen_time_steps">1. Tippe auf «Zugriff» und versuche den Schalter. Ist er gesperrt, schliesse den Hinweis.\n\n2. Komm hierher zurück und tippe auf «App-Info». Wähle oben rechts ⋮ und dann «Eingeschränkte Einstellungen zulassen».\n\n3. Tippe nochmals auf «Zugriff». Jetzt lässt sich der Schalter einschalten.\n\nAlle Daten bleiben auf deinem Handy.</string>
     <string name="weather_clear">klar</string>
     <string name="weather_mainly_clear">meist klar</string>
     <string name="weather_partly_cloudy">teils bewölkt</string>

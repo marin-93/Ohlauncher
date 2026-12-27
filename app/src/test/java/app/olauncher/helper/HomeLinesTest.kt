@@ -14,32 +14,45 @@ class HomeLinesTest {
     private val saoPaulo = TimeZone.getTimeZone("America/Sao_Paulo")
     private val now = 1_798_405_320_000L
 
+    private val swissHome = HomePlace("Zürich", "Europe/Zurich", "CH", "47.37", "8.55")
+    private val brazilHome = HomePlace("Curitiba", "America/Sao_Paulo", "BR", "-25.43", "-49.27")
+    private val places = listOf(swissHome, brazilHome)
+
     @Test
-    fun `the second clock only shows where the time differs`() {
-        assertTrue(hasOtherTime("Europe/Zurich", now, saoPaulo))
-        assertFalse(hasOtherTime("Europe/Zurich", now, zurich))
-        assertFalse(hasOtherTime("Europe/Rome", now, zurich))
-        assertFalse(hasOtherTime("", now, saoPaulo))
+    fun `at one place the other one is shown`() {
+        assertEquals(listOf(brazilHome), chooseClocks(places, "ch", now, zurich))
+        assertEquals(listOf(swissHome), chooseClocks(places, "br", now, saoPaulo))
     }
 
     @Test
-    fun `place names can't break the clock pattern`() {
-        assertEquals("'Bern' HH:mm", secondClockFormat(SecondClock("Bern", "Europe/Zurich", ""), "HH:mm"))
-        assertEquals("'L''Aquila' HH:mm", secondClockFormat(SecondClock("L'Aquila", "Europe/Rome", ""), "HH:mm"))
+    fun `anywhere else both are shown, even in the same time zone`() {
+        assertEquals(places, chooseClocks(places, "jp", now, TimeZone.getTimeZone("Asia/Tokyo")))
+        assertEquals(places, chooseClocks(places, "it", now, TimeZone.getTimeZone("Europe/Rome")))
     }
 
     @Test
-    fun `the clock shows the flag of the place left behind`() {
-        val clocks = listOf(
-            SecondClock("Bern", "Europe/Zurich", "CH"),
-            SecondClock("São Paulo", "America/Sao_Paulo", "BR"),
-        )
-        assertEquals("BR", chooseSecondClock(clocks, now, zurich)?.country)
-        assertEquals("CH", chooseSecondClock(clocks, now, saoPaulo)?.country)
-        assertEquals(null, chooseSecondClock(clocks.take(1), now, zurich))
-        assertEquals("\uD83C\uDDE8\uD83C\uDDED", countryFlag("CH"))
+    fun `without a mobile network the time zone decides`() {
+        assertEquals(listOf(brazilHome), chooseClocks(places, "", now, zurich))
+        assertEquals(listOf(swissHome), chooseClocks(places, "", now, saoPaulo))
+        assertEquals(places, chooseClocks(places, "", now, TimeZone.getTimeZone("Asia/Tokyo")))
+    }
+
+    @Test
+    fun `clocks carry the flag of their country`() {
+        assertEquals("'\uD83C\uDDE8\uD83C\uDDED' HH:mm", secondClockFormat(swissHome, "HH:mm"))
         assertEquals("", countryFlag(""))
-        assertEquals("'\uD83C\uDDE8\uD83C\uDDED' HH:mm", secondClockFormat(clocks[0], "HH:mm"))
+        // Quotes in names can't break the pattern
+        assertEquals("'L''Aquila' HH:mm", secondClockFormat(swissHome.copy(name = "L'Aquila", country = ""), "HH:mm"))
+    }
+
+    @Test
+    fun `the face changes at 30, 60 and 120 minutes`() {
+        val faces = listOf(0, 29, 30, 59, 60, 119, 120, 600).map { screenTimeSymbol(it) }
+        assertEquals(faces[0], faces[1])
+        assertEquals(faces[2], faces[3])
+        assertEquals(faces[4], faces[5])
+        assertEquals(faces[6], faces[7])
+        assertEquals(4, faces.toSet().size)
     }
 
     @Test

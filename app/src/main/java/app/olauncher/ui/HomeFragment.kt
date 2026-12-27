@@ -33,7 +33,8 @@ import app.olauncher.databinding.FragmentHomeBinding
 import app.olauncher.databinding.HomeRowBinding
 import app.olauncher.helper.WeatherDisplay
 import app.olauncher.helper.appUsagePermissionGranted
-import app.olauncher.helper.chooseSecondClock
+import app.olauncher.helper.chooseClocks
+import app.olauncher.helper.currentCountry
 import app.olauncher.helper.describeEvent
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.expandNotificationDrawer
@@ -47,6 +48,7 @@ import app.olauncher.helper.openCameraApp
 import app.olauncher.helper.openDialerApp
 import app.olauncher.helper.openEvent
 import app.olauncher.helper.openUrl
+import app.olauncher.helper.screenTimeSymbol
 import app.olauncher.helper.secondClockFormat
 import app.olauncher.helper.showToast
 import app.olauncher.listener.OnSwipeTouchListener
@@ -239,8 +241,9 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         viewModel.weather.observe(viewLifecycleOwner) {
             populateWeather(it)
         }
-        viewModel.screenTimeValue.observe(viewLifecycleOwner) {
-            it?.let { binding.tvScreenTime.text = it }
+        viewModel.screenTimeMinutes.observe(viewLifecycleOwner) {
+            binding.tvScreenTime.text = getString(R.string.minutes, it)
+            binding.tvScreenTime.setCompoundDrawablesRelativeWithIntrinsicBounds(screenTimeSymbol(it), 0, 0, 0)
         }
         // Home button for recents feature disabled
         // viewModel.showRecentApps.observe(viewLifecycleOwner) {
@@ -319,13 +322,21 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
     }
 
     private fun populateSecondClock() {
-        val view = binding.secondClock
-        val clock = chooseSecondClock(prefs.secondClocks, System.currentTimeMillis(), TimeZone.getDefault())
-        view.isVisible = clock != null
-        if (clock != null) {
-            view.timeZone = clock.timeZone
-            view.format24Hour = secondClockFormat(clock, "HH:mm")
-            view.format12Hour = secondClockFormat(clock, "h:mm a")
+        val clocks = chooseClocks(
+            prefs.homePlaces,
+            requireContext().currentCountry(),
+            System.currentTimeMillis(),
+            TimeZone.getDefault()
+        )
+        binding.secondClocks.isVisible = clocks.isNotEmpty()
+        listOf(binding.secondClock, binding.thirdClock).forEachIndexed { index, view ->
+            val clock = clocks.getOrNull(index)
+            view.isVisible = clock != null
+            if (clock != null) {
+                view.timeZone = clock.timeZone
+                view.format24Hour = secondClockFormat(clock, "HH:mm")
+                view.format12Hour = secondClockFormat(clock, "h:mm a")
+            }
         }
         fitHomeApps()
     }
@@ -333,7 +344,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
     // Keeps the apps clear of the lines at the top and moves them closer together if they wouldn't fit
     private fun fitHomeApps() = with(binding) {
         if (resources.configuration.orientation != Configuration.ORIENTATION_PORTRAIT) return@with
-        val hasMoreLines = listOf(secondClock, weather, nextEvent).any { it.isVisible }
+        val hasMoreLines = listOf(secondClocks, weather, nextEvent).any { it.isVisible }
         val anySize = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
         val top = if (dateTimeLayout.isVisible && hasMoreLines) {
             dateTimeLayout.measure(anySize, anySize)

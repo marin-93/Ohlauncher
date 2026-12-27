@@ -18,6 +18,7 @@ import android.view.Window
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
+import androidx.annotation.DrawableRes
 import androidx.annotation.RequiresApi
 import app.olauncher.BuildConfig
 import app.olauncher.R
@@ -178,26 +179,13 @@ fun Context.appUsagePermissionGranted(): Boolean {
     ) == AppOpsManager.MODE_ALLOWED
 }
 
-fun Context.formattedTimeSpent(timeSpent: Long): String {
-    val seconds = timeSpent / 1000
-    val minutes = seconds / 60
-    val hours = minutes / 60
-    val remainingMinutes = minutes % 60
-    return when {
-        timeSpent == 0L -> "0m"
-
-        hours > 0 -> getString(
-            R.string.time_spent_hour,
-            hours.toString(),
-            remainingMinutes.toString()
-        )
-
-        minutes > 0 -> {
-            getString(R.string.time_spent_min, minutes.toString())
-        }
-
-        else -> "<1m"
-    }
+/** A face for today's screen time: up to 30 minutes is great, up to an hour okay, up to two bad. */
+@DrawableRes
+fun screenTimeSymbol(minutes: Int): Int = when {
+    minutes < 30 -> R.drawable.ic_screen_time_great
+    minutes < 60 -> R.drawable.ic_screen_time_okay
+    minutes < 120 -> R.drawable.ic_screen_time_bad
+    else -> R.drawable.ic_screen_time_awful
 }
 
 fun Long.convertEpochToMidnight(): Long {
