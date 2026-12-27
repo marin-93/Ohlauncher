@@ -412,7 +412,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
             val hasPairApp = hasVisibleApp(Constants.PAIR_APP_OFFSET + location)
             if (hasPairApp) showHomeApp(row.pairApp, Constants.PAIR_APP_OFFSET + location)
             row.pairApp.isVisible = hasPairApp
-            row.pairSeparator.isVisible = hasPairApp && showApp
+            row.pairSeparator.isVisible = hasPairApp && showApp && row.pairApp.text.isNotEmpty()
 
             val hasSideApp = showSideApps && hasVisibleApp(Constants.SIDE_APP_OFFSET + location)
             if (hasSideApp) showHomeApp(row.sideApp, Constants.SIDE_APP_OFFSET + location)
@@ -430,15 +430,23 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         val views = listOf(row.app, row.pairSeparator, row.pairApp, row.sideApp)
         val normalSize = resources.getDimension(R.dimen.text_large)
         views.forEach { it.setTextSize(TypedValue.COMPLEX_UNIT_PX, normalSize) }
-        val padding = binding.homeAppsLayout.paddingLeft + binding.homeAppsLayout.paddingRight
-        val available = resources.displayMetrics.widthPixels - padding
-        val needed = views.filter { it.isVisible }.sumOf {
-            // Room for a finger, also where the right place is still empty
-            val minWidth = if (it === row.sideApp) 48.dpToPx() else 0
-            maxOf(minWidth, (it.paint.measureText(it.text.ifEmpty { it.hint ?: "" }.toString())).toInt() + it.paddingLeft + it.paddingRight)
+        val layout = binding.homeAppsLayout
+        val margins = layout.layoutParams as ViewGroup.MarginLayoutParams
+        val rowWidth = resources.displayMetrics.widthPixels -
+                layout.paddingLeft - layout.paddingRight - margins.leftMargin - margins.rightMargin
+
+        // Only the letters shrink, the gaps between them stay
+        var gaps = 0f
+        var letters = 0f
+        views.filter { it.isVisible }.forEach {
+            gaps += it.paddingLeft + it.paddingRight
+            val text = it.text.ifEmpty { it.hint ?: "" }.toString()
+            // An empty place on the right still needs room for a finger
+            if (it === row.sideApp && text.isEmpty()) gaps += 40.dpToPx()
+            else letters += it.paint.measureText(text) + 1
         }
-        if (needed <= available) return
-        val size = normalSize * maxOf(MIN_TEXT_SCALE, available.toFloat() / needed)
+        if (letters + gaps <= rowWidth) return
+        val size = normalSize * maxOf(MIN_TEXT_SCALE, (rowWidth - gaps) / letters)
         views.forEach { it.setTextSize(TypedValue.COMPLEX_UNIT_PX, size) }
     }
 
