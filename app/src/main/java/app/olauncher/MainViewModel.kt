@@ -23,9 +23,9 @@ import app.olauncher.helper.Weather
 import app.olauncher.helper.WeatherDisplay
 import app.olauncher.helper.NextEvent
 import app.olauncher.helper.Place
+import app.olauncher.helper.currentCountry
 import app.olauncher.helper.describeWeather
 import app.olauncher.helper.fetchWeather
-import app.olauncher.helper.formattedTimeSpent
 import app.olauncher.helper.getAppsList
 import app.olauncher.helper.getApproximateLocation
 import app.olauncher.helper.getContacts
@@ -37,6 +37,7 @@ import app.olauncher.helper.getWorkProfile
 import app.olauncher.helper.hasBeenHours
 import app.olauncher.helper.hasBeenMinutes
 import app.olauncher.helper.hasContactsPermission
+import app.olauncher.helper.isAtPlace
 import app.olauncher.helper.isOlauncherDefault
 import app.olauncher.helper.isPackageInstalled
 import app.olauncher.helper.isPrivateSpaceLocked
@@ -50,6 +51,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Calendar
+import java.util.TimeZone
 
 
 private const val NEW_APPS_REFRESH_MINUTES = 10
@@ -75,7 +77,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val isOlauncherDefault = MutableLiveData<Boolean>()
     val launcherResetFailed = MutableLiveData<Boolean>()
     val homeAppAlignment = MutableLiveData<Int>()
-    val screenTimeValue = MutableLiveData<String>()
+    val screenTimeMinutes = MutableLiveData<Int>()
     private var screenTimeJob: Job? = null
 
     val privateSpaceApps = MutableLiveData<List<AppModel>?>()
@@ -440,7 +442,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (weatherJob?.isActive == true) return
         weatherJob = viewModelScope.launch {
             if (prefs.weatherAtLocation)
-                getApproximateLocation(appContext)?.let { (latitude, longitude) ->
+                (getApproximateLocation(appContext) ?: getCurrentHomePlace())?.let { (latitude, longitude) ->
                     prefs.setWeatherCoordinates(latitude, longitude)
                 }
             if (prefs.weatherLatitude.isEmpty()) return@launch
@@ -448,6 +450,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             prefs.setWeather(current.temperature, current.code, current.isDay, System.currentTimeMillis())
             showWeather()
         }
+    }
+
+    /** Without a location, the country still tells which of the two places the phone is at. */
+    private fun getCurrentHomePlace(): Pair<String, String>? {
+        val country = appContext.currentCountry()
+        val now = System.currentTimeMillis()
+        return prefs.homePlaces
+            .firstOrNull { it.latitude.isNotEmpty() && isAtPlace(it, country, now, TimeZone.getDefault()) }
+            ?.let { it.latitude to it.longitude }
     }
 
     private fun showWeather() {
@@ -481,7 +492,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun getTodaysScreenTime() {
         // Skip the once-a-minute limit when there's nothing to show yet, e.g. after a process restart
-        if (screenTimeValue.value != null && prefs.screenTimeLastUpdated.hasBeenMinutes(1).not()) return
+        if (screenTimeMinutes.value != null && prefs.screenTimeLastUpdated.hasBeenMinutes(1).not()) return
         if (screenTimeJob?.isActive == true) return
 
         screenTimeJob = viewModelScope.launch {
@@ -502,7 +513,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     eventLogWrapper.getForegroundStatsByTimestamps(startTime, endTime)
                 )
             }
-            screenTimeValue.value = appContext.formattedTimeSpent(timeSpent)
+            screenTimeMinutes.value = (timeSpent / Constants.ONE_MINUTE_IN_MILLIS).toInt()
             prefs.screenTimeLastUpdated = endTime
         }
     }

@@ -15,6 +15,7 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Process
 import android.provider.Settings
 import android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
 import androidx.activity.OnBackPressedCallback
@@ -32,6 +33,7 @@ import app.olauncher.data.Prefs
 import app.olauncher.databinding.ActivityMainBinding
 import app.olauncher.databinding.DialogLinkBinding
 import app.olauncher.helper.Backup
+import app.olauncher.helper.appUsagePermissionGranted
 import app.olauncher.helper.createDialog
 import app.olauncher.helper.getColorFromAttr
 import app.olauncher.helper.hasBeenMinutes
@@ -43,6 +45,7 @@ import app.olauncher.helper.OlDialog
 import app.olauncher.helper.isEinkDisplay
 import app.olauncher.helper.isSystemAnimationsDisabled
 import app.olauncher.helper.isTablet
+import app.olauncher.helper.openAppInfo
 import app.olauncher.helper.pinLink
 import app.olauncher.helper.resetLauncherViaFakeActivity
 import app.olauncher.helper.showKeyboard
@@ -81,7 +84,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private val locationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) viewModel.setWeatherAtLocation()
+        // The two places are good enough to know where the phone is most of the time
+        if (granted || prefs.homePlaces.isNotEmpty()) viewModel.setWeatherAtLocation()
         else showToast(R.string.location_permission_denied)
         viewModel.settingsChanged.value = Unit
     }
@@ -293,11 +297,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
 
-                Constants.Dialog.DIGITAL_WELLBEING -> {
-                    showMessage(R.string.screen_time, R.string.app_usage_message, R.string.permission) {
-                        startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-                    }
-                }
+                Constants.Dialog.DIGITAL_WELLBEING -> showScreenTimeDialog()
             }
         }
     }
@@ -340,9 +340,28 @@ class MainActivity : AppCompatActivity() {
         // Permissions aren't part of a backup
         if (prefs.searchContacts && !hasContactsPermission()) prefs.searchContacts = false
         if (prefs.showNextEvent && !hasCalendarPermission()) prefs.showNextEvent = false
-        if (prefs.weatherAtLocation && !hasLocationPermission()) viewModel.setWeatherPlace(null)
+        if (prefs.weatherAtLocation && !hasLocationPermission() && prefs.homePlaces.isEmpty())
+            viewModel.setWeatherPlace(null)
         showToast(R.string.backup_restored)
         recreate()
+    }
+
+    // Android blocks this permission for apps that don't come from a store, until it is allowed in the app info
+    private fun showScreenTimeDialog() {
+        val isGranted = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && appUsagePermissionGranted()
+        messageDialog?.dismiss()
+        messageDialog = createDialog(
+            title = R.string.screen_time,
+            action = R.string.screen_time_access,
+            message = if (isGranted) R.string.app_usage_message else R.string.screen_time_steps,
+            neutral = if (isGranted) 0 else R.string.app_info,
+            onNeutral = { openAppInfo(this, Process.myUserHandle(), packageName) },
+            onAction = {
+                launchPicker {
+                    startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:$packageName")))
+                }
+            },
+        ).also { it.showRespectingStatusBar() }
     }
 
     private fun showLinkDialog() {

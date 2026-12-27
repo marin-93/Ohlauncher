@@ -29,8 +29,7 @@ import app.olauncher.databinding.FragmentSettingsBinding
 import app.olauncher.helper.appUsagePermissionGranted
 import app.olauncher.helper.createDialog
 import app.olauncher.helper.Place
-import app.olauncher.helper.SecondClock
-import app.olauncher.helper.chooseSecondClock
+import app.olauncher.helper.HomePlace
 import app.olauncher.helper.countryFlag
 import app.olauncher.helper.getColorFromAttr
 import app.olauncher.helper.hasCalendarPermission
@@ -46,7 +45,6 @@ import app.olauncher.helper.showKeyboard
 import app.olauncher.helper.showPopupMenu
 import app.olauncher.helper.showStatusBar
 import app.olauncher.helper.showToast
-import java.util.TimeZone
 
 class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListener {
 
@@ -288,7 +286,7 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         anchor.showPopupMenu(
             configure = { menu ->
                 for (slot in 1..2) {
-                    val clock = prefs.getSecondClock(slot)
+                    val clock = prefs.getHomePlace(slot)
                     val title = clock?.let { "${countryFlag(it.country)} ${it.name}".trim() }
                         ?: getString(R.string.second_clock_choose, slot)
                     menu.add(Menu.NONE, slot, slot, title)
@@ -301,7 +299,7 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
     private fun showPlaceDialog(clockSlot: Int?) {
         var input: EditText? = null
         val forClock = clockSlot != null
-        val current = if (clockSlot != null) prefs.getSecondClock(clockSlot)?.name.orEmpty() else prefs.weatherPlace
+        val current = if (clockSlot != null) prefs.getHomePlace(clockSlot)?.name.orEmpty() else prefs.weatherPlace
         val isOn = if (forClock) current.isNotEmpty() else prefs.isWeatherOn
         showDialog(
             requireContext().createDialog(
@@ -355,10 +353,12 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
 
     private fun setPlace(place: Place?, clockSlot: Int?) {
         if (clockSlot != null) {
-            prefs.setSecondClock(clockSlot, place?.let { SecondClock(it.name, it.timeZone, it.country) })
-            val shown = chooseSecondClock(prefs.secondClocks, System.currentTimeMillis(), TimeZone.getDefault())
-            if (place != null && shown == null)
-                requireContext().showToast(R.string.second_clock_same_time, Toast.LENGTH_LONG)
+            prefs.setHomePlace(
+                clockSlot,
+                place?.let { HomePlace(it.name, it.timeZone, it.country, it.latitude, it.longitude) }
+            )
+            if (place != null && prefs.homePlaces.size < 2)
+                requireContext().showToast(R.string.second_place_missing, Toast.LENGTH_LONG)
         } else viewModel.setWeatherPlace(place)
         populateNewSettings()
     }
@@ -399,7 +399,7 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
             else -> prefs.weatherPlace.ifEmpty { getString(R.string.off) }
         }
         binding.showSideApps.setText(if (prefs.showSideApps) R.string.on else R.string.off)
-        binding.secondClockPlace.text = prefs.secondClocks
+        binding.secondClockPlace.text = prefs.homePlaces
             .joinToString("  ") { clock -> countryFlag(clock.country).ifEmpty { clock.name } }
             .ifEmpty { getString(R.string.off) }
         binding.showNextEvent.setText(

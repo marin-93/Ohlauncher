@@ -7,7 +7,8 @@ Ein minimalistischer Android-Launcher, der auf [Olauncher](https://github.com/ta
 - **Privat und Arbeit getrennt:** Die App-Liste hat zwei Bereiche zum Umschalten. Das Arbeitsprofil lässt sich direkt pausieren, und pausierte Arbeits-Apps verschwinden vom Startbildschirm.
 - **Bis zu drei Apps pro Zeile:** zwei direkt nebeneinander, etwa «Fahrplan / SwissPass», und eine rechts, etwa für die Arbeit.
 - **Wetter** unter Uhrzeit und Datum, für einen festen Ort oder den aktuellen Standort. Antippen öffnet in der Schweiz MeteoSchweiz und sonst eine weltweite Wetter-App, langes Drücken wählt eine andere.
-- **Optional:** eine zweite Uhrzeit mit Flagge, die beim Reisen zwischen zwei Orten wechselt, und der nächste Termin aus dem Kalender.
+- **Optional:** zwei eigene Orte: An einem siehst du die Uhrzeit des anderen, unterwegs beide, und der nächste Termin aus dem Kalender.
+- **Bildschirmzeit** in Minuten mit einem Gesicht, das bei 30, 60 und 120 Minuten schlechter gelaunt wird.
 - **Kontakte in der Suche** mit Anruf, WhatsApp und SMS.
 - **Verknüpfungen:** Langes Drücken auf eine App zeigt ihre Verknüpfungen. Unter «Verknüpfung hinzufügen» gibt es solche, die man zuerst einrichtet.
 - **A–Z-Leiste**, bis zu 10 Apps auf dem Startbildschirm, Backup und Wiederherstellung.

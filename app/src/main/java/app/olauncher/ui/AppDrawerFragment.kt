@@ -6,7 +6,9 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Process
 import android.text.Spannable
+import android.view.GestureDetector
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.AnimationUtils
@@ -27,6 +29,7 @@ import app.olauncher.data.Constants
 import app.olauncher.data.Prefs
 import app.olauncher.databinding.FragmentAppDrawerBinding
 import app.olauncher.helper.deletePinnedShortcut
+import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getAppShortcuts
 import app.olauncher.helper.getUserHandleFromString
 import app.olauncher.helper.hideKeyboard
@@ -39,6 +42,9 @@ import app.olauncher.helper.showKeyboard
 import app.olauncher.helper.showToast
 import app.olauncher.helper.startAppShortcut
 import app.olauncher.helper.uninstall
+import kotlin.math.abs
+
+private const val MIN_SWIPE_DP = 60
 
 class AppDrawerFragment : BaseFragment() {
 
@@ -92,6 +98,7 @@ class AppDrawerFragment : BaseFragment() {
         initViews()
         initSearch()
         initAdapter()
+        initSwipe()
         initObservers()
         initClickListeners()
     }
@@ -432,6 +439,25 @@ class AppDrawerFragment : BaseFragment() {
         val paused = viewModel.workProfilePaused.value == true
         profilePause.isVisible = showWorkApps && flag == Constants.FLAG_LAUNCH_APP && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
         profilePause.setText(if (paused) R.string.work_resume else R.string.work_pause)
+    }
+
+    // There are only two lists, so a swipe to either side brings up the other one
+    private fun initSwipe() {
+        val detector = GestureDetector(requireContext(), object : GestureDetector.SimpleOnGestureListener() {
+            override fun onFling(start: MotionEvent?, end: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
+                if (start == null || !binding.profileBar.isVisible) return false
+                val distanceX = abs(end.x - start.x)
+                val distanceY = abs(end.y - start.y)
+                if (distanceX < MIN_SWIPE_DP.dpToPx() || distanceX < 2 * distanceY) return false
+                showProfile(!showWorkApps)
+                return true
+            }
+        })
+        binding.recyclerView.addOnItemTouchListener(object : RecyclerView.SimpleOnItemTouchListener() {
+            // True takes the touch away from the app below the finger, so the swipe doesn't open it
+            override fun onInterceptTouchEvent(view: RecyclerView, event: MotionEvent): Boolean =
+                detector.onTouchEvent(event)
+        })
     }
 
     private fun showProfile(work: Boolean) {

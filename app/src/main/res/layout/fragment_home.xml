@@ -40,19 +40,39 @@
             android:textSize="@dimen/date_size"
             tools:text="Thu, 30 Dec" />
 
-        <TextClock
-            android:id="@+id/secondClock"
-            style="@style/TextDefault"
+        <!-- The other of the two places, or both while being elsewhere -->
+        <LinearLayout
+            android:id="@+id/secondClocks"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:maxLines="1"
-            android:paddingHorizontal="3dp"
-            android:paddingVertical="2dp"
-            android:textSize="@dimen/date_size"
+            android:orientation="horizontal"
             android:visibility="gone"
-            tools:text="Bern 21:54"
-            tools:visibility="visible" />
+            tools:visibility="visible">
+
+            <TextClock
+                android:id="@+id/secondClock"
+                style="@style/TextDefault"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:maxLines="1"
+                android:paddingHorizontal="3dp"
+                android:paddingVertical="2dp"
+                android:textSize="@dimen/date_size"
+                tools:text="CH 21:54" />
+
+            <TextClock
+                android:id="@+id/thirdClock"
+                style="@style/TextDefault"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:maxLines="1"
+                android:paddingHorizontal="3dp"
+                android:paddingVertical="2dp"
+                android:textSize="@dimen/date_size"
+                tools:text="BR 17:54" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/weather"
@@ -95,11 +115,12 @@
         android:layout_gravity="end"
         android:layout_marginHorizontal="10dp"
         android:layout_marginTop="72dp"
+        android:drawablePadding="6dp"
         android:gravity="center"
         android:padding="10dp"
         android:textSize="@dimen/date_size"
         android:visibility="gone"
-        tools:text="2h 11m"
+        tools:text="85 min"
         tools:visibility="visible" />
 
     <!-- Home apps-->
