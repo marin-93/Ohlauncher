@@ -81,6 +81,8 @@ object Constants {
     const val MIN_ANIM_REFRESH_RATE = 30f
 
     const val URL_GITHUB = "https://github.com/marin-93/Ohlauncher"
+    const val GOOGLE_APP_PACKAGE = "com.google.android.googlequicksearchbox"
+    const val URL_GOOGLE_SEARCH = "https://www.google.com/search?q="
     const val URL_METEOSWISS = "https://www.meteoschweiz.admin.ch"
     const val METEOSWISS_PACKAGE = "ch.admin.meteoswiss"
 

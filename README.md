@@ -1,27 +1,44 @@
 # Ohlauncher
 
-Ein minimalistischer Android-Launcher, der auf [Olauncher](https://github.com/tanujnotes/Olauncher) von [@tanujnotes](https://x.com/tanujnotes) beruht.
+Ein minimalistischer Android-Launcher nur mit Text: Privat und Arbeit sauber getrennt, Wetter und Uhrzeit an zwei Orten, ohne Werbung und ohne Tracking.
 
-## Was anders ist
+<img src="docs/vorschau.png" alt="Gezeichnete Vorschau: links der Startbildschirm mit Uhrzeit, Wetter und Apps, rechts die Liste der Arbeits-Apps" width="640">
 
-- **Privat und Arbeit getrennt:** Die App-Liste hat zwei Bereiche zum Umschalten. Das Arbeitsprofil lässt sich direkt pausieren, und pausierte Arbeits-Apps verschwinden vom Startbildschirm.
-- **Bis zu drei Apps pro Zeile:** zwei direkt nebeneinander, etwa «Fahrplan / SwissPass», und eine rechts, etwa für die Arbeit.
-- **Wetter** unter Uhrzeit und Datum, für einen festen Ort oder den aktuellen Standort. Antippen öffnet in der Schweiz MeteoSchweiz und sonst eine weltweite Wetter-App, langes Drücken wählt eine andere.
-- **Optional:** zwei eigene Orte: An einem siehst du die Uhrzeit des anderen, unterwegs beide, und der nächste Termin aus dem Kalender.
-- **Bildschirmzeit** in Minuten mit einem Gesicht, das bei 30, 60 und 120 Minuten schlechter gelaunt wird.
-- **Kontakte in der Suche** mit Anruf, WhatsApp und SMS.
-- **Verknüpfungen:** Langes Drücken auf eine App zeigt ihre Verknüpfungen. Unter «Verknüpfung hinzufügen» gibt es solche, die man zuerst einrichtet.
-- Bis zu 10 Apps auf dem Startbildschirm, Backup und Wiederherstellung.
-- **Entfernt:** Querformat, alle Sprachen ausser Deutsch, Englisch und brasilianischem Portugiesisch, tägliches Hintergrundbild, Websuche, Sperren per Doppeltipp, Werbung und Bewertungsaufrufe.
+## Funktionen
 
-## Datenschutz
+**Startbildschirm**
 
-Die App hat keinen eigenen Server und sammelt nichts. Bei Wetter und zweiter Uhrzeit gehen der gesuchte Ortsname und die auf etwa 1 km gerundeten Koordinaten an [Open-Meteo](https://open-meteo.com). Kontakte und Termine bleiben auf dem Gerät.
+- Bis zu 10 Zeilen mit bis zu drei Apps: zwei direkt nebeneinander, etwa «Fahrplan / Ticket», und eine rechts, etwa für die Arbeit.
+- Wetter neben dem Datum, für einen festen Ort oder den aktuellen Standort.
+- Zwei eigene Orte: An einem siehst du Uhrzeit und Wetter des anderen, unterwegs die von beiden.
+- Nächster Termin aus dem Kalender.
+- Bildschirmzeit in Minuten mit einem Gesicht, das bei 30, 60 und 120 Minuten schlechter gelaunt wird.
+
+**App-Liste**
+
+- Umschalten zwischen Privat und Arbeit, auch mit einem Wisch.
+- Das Arbeitsprofil lässt sich direkt pausieren. Pausierte Arbeits-Apps verschwinden vom Startbildschirm.
+- Kontakte in der Suche, mit Anruf, WhatsApp und SMS.
+- Verknüpfungen von Apps, auch solche, die man zuerst einrichtet, und eigene Links.
+
+Dazu kommen Backup und Wiederherstellung. Die App gibt es auf Deutsch, Englisch und brasilianischem Portugiesisch.
 
 ## Installieren
 
-Die neuste APK liegt unter [Releases](https://github.com/marin-93/Ohlauncher/releases).
+Ohlauncher braucht Android 8 oder neuer. Fertige APKs erscheinen unter [Releases](https://github.com/marin-93/Ohlauncher/releases).
 
-## Lizenz
+Selbst bauen geht mit JDK 17 und dem Android SDK:
 
-[GNU GPLv3](LICENSE), wie Olauncher. Wetterdaten: Open-Meteo.com und MeteoSchweiz, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+```
+./gradlew assembleDebug
+```
+
+## Datenschutz
+
+Die App hat keinen eigenen Server und sammelt nichts. Was sie wann an wen schickt, steht in der [Datenschutzerklärung](PRIVACY.md).
+
+## Herkunft und Lizenz
+
+Ohlauncher ist eine seit Dezember 2026 veränderte Fassung von [Olauncher](https://github.com/tanujnotes/Olauncher) von [@tanujnotes](https://github.com/tanujnotes) und steht wie das Original unter der [GNU GPLv3](LICENSE). Gegenüber dem Original fehlen unter anderem das tägliche Hintergrundbild, die Websuche, das Sperren per Doppeltipp, das Querformat und die meisten Sprachen.
+
+Wetterdaten: [Open-Meteo.com](https://open-meteo.com) und MeteoSchweiz, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

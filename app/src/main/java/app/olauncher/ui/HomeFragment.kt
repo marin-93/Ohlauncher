@@ -3,6 +3,9 @@ package app.olauncher.ui
 import android.content.Context
 import android.content.Intent
 import android.content.pm.LauncherApps
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
@@ -29,6 +32,7 @@ import app.olauncher.data.Constants
 import app.olauncher.data.Prefs
 import app.olauncher.databinding.FragmentHomeBinding
 import app.olauncher.databinding.HomeRowBinding
+import app.olauncher.helper.HomePlace
 import app.olauncher.helper.WeatherDisplay
 import app.olauncher.helper.appUsagePermissionGranted
 import app.olauncher.helper.chooseClocks
@@ -36,6 +40,7 @@ import app.olauncher.helper.currentCountry
 import app.olauncher.helper.describeEvent
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.expandNotificationDrawer
+import app.olauncher.helper.flagSymbol
 import app.olauncher.helper.getScreenHeight
 import app.olauncher.helper.getUserHandleFromString
 import app.olauncher.helper.isInSwitzerland
@@ -47,6 +52,7 @@ import app.olauncher.helper.openDialerApp
 import app.olauncher.helper.openEvent
 import app.olauncher.helper.openUrl
 import app.olauncher.helper.screenTimeSymbol
+import app.olauncher.helper.searchWithGoogle
 import app.olauncher.helper.secondClockFormat
 import app.olauncher.helper.showToast
 import app.olauncher.listener.OnSwipeTouchListener
@@ -62,6 +68,10 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
 
     private lateinit var prefs: Prefs
     private lateinit var viewModel: MainViewModel
+
+    private val grayscale = Paint().apply {
+        colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
+    }
 
     private var _binding: FragmentHomeBinding? = null
     private val binding get() = _binding!!
@@ -143,19 +153,26 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
     }
 
     // MeteoSwiss at home and a worldwide app elsewhere, unless another one was chosen with a long press
-    private fun openWeatherApp(
-        latitude: String = prefs.weatherLatitude,
-        longitude: String = prefs.weatherLongitude,
-    ) {
+    private fun openWeatherApp() {
         if (prefs.weatherAppPackage.isNotBlank()) {
             launchApp("Weather", prefs.weatherAppPackage, prefs.weatherAppClassName, prefs.weatherAppUser)
             return
         }
-        val inSwitzerland = isInSwitzerland(latitude, longitude)
+        val inSwitzerland = isInSwitzerland(prefs.weatherLatitude, prefs.weatherLongitude)
         val apps = if (inSwitzerland) listOf(Constants.METEOSWISS_PACKAGE) else Constants.WORLD_WEATHER_PACKAGES
         val app = apps.firstOrNull { requireContext().isPackageInstalled(it) }
         if (app != null) launchApp("Weather", app, null, Process.myUserHandle().toString())
         else requireContext().openUrl(if (inSwitzerland) Constants.URL_METEOSWISS else Constants.URL_WORLD_WEATHER)
+    }
+
+    // The Pixel's weather app has no documented way to open a certain place, but a search shows the same forecast
+    private fun openPlaceWeather(place: HomePlace) {
+        if (place.country.equals("CH", ignoreCase = true) && requireContext().isPackageInstalled(Constants.METEOSWISS_PACKAGE)) {
+            launchApp("Weather", Constants.METEOSWISS_PACKAGE, null, Process.myUserHandle().toString())
+            return
+        }
+        val country = Locale("", place.country).displayCountry
+        requireContext().searchWithGoogle(getString(R.string.weather_search, "${place.name} $country".trim()))
     }
 
     override fun onLongClick(view: View): Boolean {
@@ -328,11 +345,14 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
             val place = prefs.getHomePlace(index + 1)?.takeIf { it in clocks }
             row.root.isVisible = place != null
             if (place == null) return@forEachIndexed
+            row.placeClock.setCompoundDrawablesRelativeWithIntrinsicBounds(flagSymbol(place.country), 0, 0, 0)
+            // Takes the colors out of the flags that come from the font
+            row.placeClock.setLayerType(View.LAYER_TYPE_HARDWARE, grayscale)
             row.placeClock.timeZone = place.timeZone
             row.placeClock.format24Hour = secondClockFormat(place, "HH:mm")
             row.placeClock.format12Hour = secondClockFormat(place, "h:mm a")
             showWeather(row.placeWeather, viewModel.placeWeather.value?.get(index + 1))
-            row.placeWeather.setOnClickListener { openWeatherApp(place.latitude, place.longitude) }
+            row.placeWeather.setOnClickListener { openPlaceWeather(place) }
         }
         fitHomeApps()
     }
