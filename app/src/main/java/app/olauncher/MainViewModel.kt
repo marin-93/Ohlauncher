@@ -19,10 +19,10 @@ import app.olauncher.data.AppModel
 import app.olauncher.data.Constants
 import app.olauncher.data.Prefs
 import app.olauncher.helper.SingleLiveEvent
-import app.olauncher.helper.Weather
 import app.olauncher.helper.WeatherDisplay
 import app.olauncher.helper.NextEvent
 import app.olauncher.helper.Place
+import app.olauncher.helper.chooseClocks
 import app.olauncher.helper.currentCountry
 import app.olauncher.helper.describeWeather
 import app.olauncher.helper.fetchWeather
@@ -55,6 +55,7 @@ import java.util.TimeZone
 
 
 private const val NEW_APPS_REFRESH_MINUTES = 10
+private const val LOCATION_RETRY_MINUTES = 5
 
 /** [clockSlot] is null when searching for the weather. [places] is null if the search itself failed, e.g. without a connection. */
 class PlaceSearch(val clockSlot: Int?, val places: List<Place>?)
@@ -97,6 +98,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** For the home screen, null when there is nothing to show */
     val weather = MutableLiveData<WeatherDisplay?>()
+
+    /** The weather at the two places, by their number */
+    val placeWeather = MutableLiveData<Map<Int, WeatherDisplay>>()
+    val locationUpdated = SingleLiveEvent<Boolean>()
+    private var lastLocationAttempt = 0L
     private var weatherJob: Job? = null
 
     /** Search results for the weather or the second clock */
@@ -116,6 +122,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val requestLocationPermission = SingleLiveEvent<Unit?>()
     val addShortcut = SingleLiveEvent<AppModel.ShortcutSetup>()
     val settingsChanged = MutableLiveData<Unit>()
+    var showAdvancedSettings = false
 
     // Home button for recents feature disabled
     // val showRecentApps = SingleLiveEvent<Unit?>()
@@ -437,19 +444,67 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshWeather() {
         showWeather()
-        if (!prefs.isWeatherOn) return
-        if (prefs.weatherLastUpdated.hasBeenMinutes(Constants.WEATHER_REFRESH_MINUTES).not()) return
-        if (weatherJob?.isActive == true) return
+        if (!prefs.isWeatherOn || weatherJob?.isActive == true) return
         weatherJob = viewModelScope.launch {
-            if (prefs.weatherAtLocation)
-                (getApproximateLocation(appContext) ?: getCurrentHomePlace())?.let { (latitude, longitude) ->
-                    prefs.setWeatherCoordinates(latitude, longitude)
-                }
-            if (prefs.weatherLatitude.isEmpty()) return@launch
-            val current = fetchWeather(prefs.weatherLatitude, prefs.weatherLongitude) ?: return@launch
-            prefs.setWeather(current.temperature, current.code, current.isDay, System.currentTimeMillis())
-            showWeather()
+            if (isLocationOutdated()) updateLocation(fresh = false)
+            loadWeather()
         }
+    }
+
+    /**
+     * Once a day, after flight mode and in another country. The weather itself doesn't need
+     * a new location, so this is enough and costs hardly any power.
+     */
+    private fun isLocationOutdated(): Boolean {
+        if (!prefs.weatherAtLocation) return false
+        val country = appContext.currentCountry()
+        val isAbroad = country.isNotEmpty() && country != prefs.locationCountry
+        if (!isAbroad && !prefs.locationUpdated.hasBeenHours(24)) return false
+        // Without success, e.g. right after landing, try again a little later
+        return lastLocationAttempt.hasBeenMinutes(LOCATION_RETRY_MINUTES)
+    }
+
+    private suspend fun updateLocation(fresh: Boolean): Boolean {
+        lastLocationAttempt = System.currentTimeMillis()
+        val location = getApproximateLocation(appContext, fresh)
+        val coordinates = location ?: getCurrentHomePlace() ?: return false
+        if (coordinates != prefs.weatherLatitude to prefs.weatherLongitude)
+            prefs.setWeatherCoordinates(coordinates.first, coordinates.second)
+        if (location == null) return false
+        prefs.locationUpdated = System.currentTimeMillis()
+        prefs.locationCountry = appContext.currentCountry()
+        return true
+    }
+
+    /** For the button in the settings. */
+    fun updateLocationNow() {
+        weatherJob?.cancel()
+        weatherJob = viewModelScope.launch {
+            val found = updateLocation(fresh = true)
+            loadWeather()
+            locationUpdated.value = found
+        }
+    }
+
+    fun onFlightModeEnded() {
+        prefs.locationUpdated = 0L
+        lastLocationAttempt = 0L
+    }
+
+    private suspend fun loadWeather() {
+        val here = prefs.weatherLatitude to prefs.weatherLongitude
+        val shown = chooseClocks(
+            prefs.homePlaces, appContext.currentCountry(), System.currentTimeMillis(), TimeZone.getDefault()
+        )
+        val places = listOf(1, 2).mapNotNull { slot ->
+            prefs.getHomePlace(slot)?.takeIf { it in shown }?.let { slot to (it.latitude to it.longitude) }
+        }
+        for ((slot, coordinates) in listOf(0 to here) + places) {
+            val (latitude, longitude) = coordinates
+            if (latitude.isEmpty() || !prefs.isWeatherOld(slot)) continue
+            prefs.setWeather(slot, fetchWeather(latitude, longitude) ?: continue)
+        }
+        showWeather()
     }
 
     /** Without a location, the country still tells which of the two places the phone is at. */
@@ -462,11 +517,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun showWeather() {
-        // Rather nothing than the weather from this morning
-        val outdated = prefs.weatherLastUpdated.hasBeenHours(Constants.WEATHER_EXPIRY_HOURS)
-        weather.value =
-            if (!prefs.isWeatherOn || outdated) null
-            else appContext.describeWeather(Weather(prefs.weatherTemperature, prefs.weatherCode, prefs.weatherIsDay))
+        fun display(slot: Int) = if (prefs.isWeatherOn) prefs.getWeather(slot)?.let(appContext::describeWeather) else null
+        weather.value = display(0)
+        placeWeather.value = listOf(1, 2).mapNotNull { slot -> display(slot)?.let { slot to it } }.toMap()
     }
 
     fun findPlaces(name: String, clockSlot: Int?) {
@@ -475,6 +528,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setWeatherAtLocation() {
         weatherJob?.cancel()
+        lastLocationAttempt = 0L
         prefs.setWeatherAtLocation()
         refreshWeather()
     }

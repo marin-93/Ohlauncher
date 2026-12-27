@@ -5,6 +5,7 @@ import android.content.res.Resources
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
+import android.text.format.DateUtils
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.Menu
@@ -72,6 +73,7 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         populateKeyboardText()
         populateScreenTimeOnOff()
         populateNewSettings()
+        populateAdvanced()
         populateAppThemeText()
         populateTextSize()
         populateBoldFont()
@@ -101,9 +103,14 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
             }
 
             R.id.searchContacts -> toggleSearchContacts()
-            R.id.showAzIndex -> {
-                prefs.showAzIndex = !prefs.showAzIndex
-                populateNewSettings()
+            R.id.advanced -> {
+                viewModel.showAdvancedSettings = !viewModel.showAdvancedSettings
+                populateAdvanced()
+            }
+
+            R.id.updateLocation -> {
+                binding.updateLocation.setText(R.string.location_searching)
+                viewModel.updateLocationNow()
             }
 
             R.id.addShortcut -> findNavController().navigate(
@@ -170,7 +177,8 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         binding.showNextEvent.setOnClickListener(this)
         binding.hidePausedWorkApps.setOnClickListener(this)
         binding.searchContacts.setOnClickListener(this)
-        binding.showAzIndex.setOnClickListener(this)
+        binding.advanced.setOnClickListener(this)
+        binding.updateLocation.setOnClickListener(this)
         binding.addShortcut.setOnClickListener(this)
         binding.showSideApps.setOnClickListener(this)
         binding.createBackup.setOnClickListener(this)
@@ -200,6 +208,10 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
             populateSwipeApps()
         }
         viewModel.settingsChanged.observe(viewLifecycleOwner) {
+            populateNewSettings()
+        }
+        viewModel.locationUpdated.observe(viewLifecycleOwner) { found ->
+            requireContext().showToast(if (found) R.string.location_found else R.string.location_not_found)
             populateNewSettings()
         }
         viewModel.placeSearch.observe(viewLifecycleOwner) {
@@ -393,6 +405,12 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         )
     }
 
+    private fun populateAdvanced() {
+        binding.advancedLayout.isVisible = viewModel.showAdvancedSettings
+        val arrow = if (viewModel.showAdvancedSettings) "▴" else "▾"
+        binding.advanced.text = getString(R.string.advanced, arrow)
+    }
+
     private fun populateNewSettings() {
         binding.weatherPlace.text = when {
             prefs.weatherAtLocation -> getString(R.string.weather_here)
@@ -410,7 +428,10 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         binding.searchContacts.setText(
             if (prefs.searchContacts && requireContext().hasContactsPermission()) R.string.on else R.string.off
         )
-        binding.showAzIndex.setText(if (prefs.showAzIndex) R.string.on else R.string.off)
+        binding.updateLocationLayout.isVisible = prefs.weatherAtLocation
+        binding.updateLocation.text = prefs.locationUpdated.takeIf { it > 0 }
+            ?.let { DateUtils.getRelativeTimeSpanString(it, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS) }
+            ?: getString(R.string.location_unknown)
     }
 
     private fun toggleSwipeLeft() {

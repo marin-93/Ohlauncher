@@ -3,8 +3,6 @@ package app.olauncher.ui
 import android.content.Context
 import android.content.Intent
 import android.content.pm.LauncherApps
-import android.content.res.Configuration
-import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
@@ -97,7 +95,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
     override fun onResume() {
         super.onResume()
         populateHomeScreen()
-        populateSecondClock()
+        populatePlaces()
         viewModel.refreshWeather()
         viewModel.refreshNextEvent()
         viewModel.isOlauncherDefault()
@@ -145,12 +143,15 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
     }
 
     // MeteoSwiss at home and a worldwide app elsewhere, unless another one was chosen with a long press
-    private fun openWeatherApp() {
+    private fun openWeatherApp(
+        latitude: String = prefs.weatherLatitude,
+        longitude: String = prefs.weatherLongitude,
+    ) {
         if (prefs.weatherAppPackage.isNotBlank()) {
             launchApp("Weather", prefs.weatherAppPackage, prefs.weatherAppClassName, prefs.weatherAppUser)
             return
         }
-        val inSwitzerland = isInSwitzerland(prefs.weatherLatitude, prefs.weatherLongitude)
+        val inSwitzerland = isInSwitzerland(latitude, longitude)
         val apps = if (inSwitzerland) listOf(Constants.METEOSWISS_PACKAGE) else Constants.WORLD_WEATHER_PACKAGES
         val app = apps.firstOrNull { requireContext().isPackageInstalled(it) }
         if (app != null) launchApp("Weather", app, null, Process.myUserHandle().toString())
@@ -239,7 +240,11 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
             fitHomeApps()
         }
         viewModel.weather.observe(viewLifecycleOwner) {
-            populateWeather(it)
+            showWeather(binding.weather, it)
+            fitHomeApps()
+        }
+        viewModel.placeWeather.observe(viewLifecycleOwner) {
+            populatePlaces()
         }
         viewModel.screenTimeMinutes.observe(viewLifecycleOwner) {
             binding.tvScreenTime.text = getString(R.string.minutes, it)
@@ -300,51 +305,41 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         binding.clock.isVisible = Constants.DateTime.isTimeVisible(prefs.dateTimeVisibility)
         binding.date.isVisible = Constants.DateTime.isDateVisible(prefs.dateTimeVisibility)
 
-//        var dateText = SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(Date())
-        val dateFormat = SimpleDateFormat("EEE, d MMM", Locale.getDefault())
-        var dateText = dateFormat.format(Date())
-
-        if (!prefs.showStatusBar) {
-            val battery = (requireContext().getSystemService(Context.BATTERY_SERVICE) as BatteryManager)
-                .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-            if (battery > 0)
-                dateText = getString(R.string.day_battery, dateText, battery)
-        }
+        // The battery level is in Android's status bar already
+        val dateText = SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(Date())
         binding.date.text = dateText.replace(".,", ",")
     }
 
-    private fun populateWeather(weather: WeatherDisplay?) {
-        binding.weather.text = weather?.temperature
-        binding.weather.contentDescription = weather?.description
-        binding.weather.setCompoundDrawablesRelativeWithIntrinsicBounds(weather?.symbol ?: 0, 0, 0, 0)
-        binding.weather.isVisible = weather != null
-        fitHomeApps()
+    private fun showWeather(view: TextView, weather: WeatherDisplay?) {
+        view.text = weather?.temperature
+        view.contentDescription = weather?.description
+        view.setCompoundDrawablesRelativeWithIntrinsicBounds(weather?.symbol ?: 0, 0, 0, 0)
+        view.isVisible = weather != null
     }
 
-    private fun populateSecondClock() {
+    private fun populatePlaces() {
         val clocks = chooseClocks(
             prefs.homePlaces,
             requireContext().currentCountry(),
             System.currentTimeMillis(),
             TimeZone.getDefault()
         )
-        binding.secondClocks.isVisible = clocks.isNotEmpty()
-        listOf(binding.secondClock, binding.thirdClock).forEachIndexed { index, view ->
-            val clock = clocks.getOrNull(index)
-            view.isVisible = clock != null
-            if (clock != null) {
-                view.timeZone = clock.timeZone
-                view.format24Hour = secondClockFormat(clock, "HH:mm")
-                view.format12Hour = secondClockFormat(clock, "h:mm a")
-            }
+        listOf(binding.place1, binding.place2).forEachIndexed { index, row ->
+            val place = prefs.getHomePlace(index + 1)?.takeIf { it in clocks }
+            row.root.isVisible = place != null
+            if (place == null) return@forEachIndexed
+            row.placeClock.timeZone = place.timeZone
+            row.placeClock.format24Hour = secondClockFormat(place, "HH:mm")
+            row.placeClock.format12Hour = secondClockFormat(place, "h:mm a")
+            showWeather(row.placeWeather, viewModel.placeWeather.value?.get(index + 1))
+            row.placeWeather.setOnClickListener { openWeatherApp(place.latitude, place.longitude) }
         }
         fitHomeApps()
     }
 
     // Keeps the apps clear of the lines at the top and moves them closer together if they wouldn't fit
     private fun fitHomeApps() = with(binding) {
-        if (resources.configuration.orientation != Configuration.ORIENTATION_PORTRAIT) return@with
-        val hasMoreLines = listOf(secondClocks, weather, nextEvent).any { it.isVisible }
+        val hasMoreLines = listOf(weather, nextEvent, place1.root, place2.root).any { it.isVisible }
         val anySize = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
         val top = if (dateTimeLayout.isVisible && hasMoreLines) {
             dateTimeLayout.measure(anySize, anySize)
@@ -372,20 +367,14 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         viewModel.getTodaysScreenTime()
         binding.tvScreenTime.visibility = View.VISIBLE
 
-        val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val horizontalMargin = if (isLandscape) 64.dpToPx() else 10.dpToPx()
-        val marginTop = if (isLandscape) {
-            if (prefs.dateTimeVisibility == Constants.DateTime.DATE_ONLY) 36.dpToPx() else 56.dpToPx()
-        } else {
-            if (prefs.dateTimeVisibility == Constants.DateTime.DATE_ONLY) 45.dpToPx() else 72.dpToPx()
-        }
+        val marginTop = if (prefs.dateTimeVisibility == Constants.DateTime.DATE_ONLY) 45.dpToPx() else 72.dpToPx()
         val params = FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT,
             FrameLayout.LayoutParams.WRAP_CONTENT
         ).apply {
             topMargin = marginTop
-            marginStart = horizontalMargin
-            marginEnd = horizontalMargin
+            marginStart = 10.dpToPx()
+            marginEnd = 10.dpToPx()
             gravity = if (prefs.homeAlignment == Gravity.END) Gravity.START else Gravity.END
         }
         binding.tvScreenTime.layoutParams = params

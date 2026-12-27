@@ -1,6 +1,5 @@
 package app.olauncher.helper
 
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -72,11 +71,4 @@ class AppSearchMatcherTest {
         assertFalse(contactMatches(contactSearchKeys("Anna Dubois"), " "))
     }
 
-    @Test
-    fun `index letters ignore accents and collect everything else under #`() {
-        assertEquals("A", indexLetter("Ärzte"))
-        assertEquals("W", indexLetter("whatsApp"))
-        assertEquals("#", indexLetter("1Password"))
-        assertEquals("#", indexLetter(""))
-    }
 }

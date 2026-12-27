@@ -26,7 +26,12 @@ object Backup {
         "WEATHER_CODE",
         "WEATHER_IS_DAY",
         "WEATHER_LAST_UPDATED",
+        "LOCATION_UPDATED",
+        "LOCATION_COUNTRY",
     )
+
+    // The weather of the two places is stored under the same names with their number added
+    private fun isSkipped(key: String) = key in skippedKeys || key.replace(Regex("_[12]$"), "") in skippedKeys
 
     fun create(context: Context): String {
         val personalUser = Process.myUserHandle().toString()
@@ -48,9 +53,9 @@ object Backup {
 
         val prefs = Prefs(context).raw
         val editor = prefs.edit()
-        prefs.all.keys.filterNot { it in skippedKeys }.forEach { editor.remove(it) }
-        // The place may be a different one now, so the last weather no longer applies
-        editor.remove("WEATHER_LAST_UPDATED")
+        prefs.all.keys.filterNot { isSkipped(it) }.forEach { editor.remove(it) }
+        // The places may be different ones now, so the last weather no longer applies
+        listOf("WEATHER_LAST_UPDATED", "WEATHER_LAST_UPDATED_1", "WEATHER_LAST_UPDATED_2").forEach { editor.remove(it) }
         settings.forEach { (key, value) ->
             when (value) {
                 is Boolean -> editor.putBoolean(key, value)
@@ -66,7 +71,7 @@ object Backup {
 
     fun encode(settings: Map<String, *>, mapText: (String) -> String): String {
         val entries = JSONObject()
-        settings.filterKeys { it !in skippedKeys }.toSortedMap().forEach { (key, value) ->
+        settings.filterKeys { !isSkipped(it) }.toSortedMap().forEach { (key, value) ->
             val entry = JSONObject()
             when (value) {
                 is Boolean -> entry.put("type", "boolean").put("value", value)
@@ -91,7 +96,7 @@ object Backup {
             val entries = root.getJSONObject("settings")
             val settings = LinkedHashMap<String, Any>()
             for (key in entries.keys()) {
-                if (key in skippedKeys) continue
+                if (isSkipped(key)) continue
                 val entry = entries.getJSONObject(key)
                 settings[mapText(key)] = when (entry.getString("type")) {
                     "boolean" -> entry.getBoolean("value")
