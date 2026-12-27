@@ -34,6 +34,7 @@ import app.olauncher.helper.appUsagePermissionGranted
 import app.olauncher.helper.describeEvent
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.expandNotificationDrawer
+import app.olauncher.helper.getScreenHeight
 import app.olauncher.helper.getUserHandleFromString
 import app.olauncher.helper.hasOtherTime
 import app.olauncher.helper.isPackageInstalled
@@ -242,7 +243,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         viewModel.nextEvent.observe(viewLifecycleOwner) {
             binding.nextEvent.text = it?.let { event -> requireContext().describeEvent(event) }
             binding.nextEvent.isVisible = it != null
-            updateHomeAppsPadding()
+            fitHomeApps()
         }
         viewModel.weather.observe(viewLifecycleOwner) {
             populateWeather(it)
@@ -314,7 +315,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         binding.weather.contentDescription = weather?.description
         binding.weather.setCompoundDrawablesRelativeWithIntrinsicBounds(weather?.symbol ?: 0, 0, 0, 0)
         binding.weather.isVisible = weather != null
-        updateHomeAppsPadding()
+        fitHomeApps()
     }
 
     private fun populateSecondClock() {
@@ -327,14 +328,28 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
             clock.format24Hour = secondClockFormat(prefs.secondClockPlace, "HH:mm")
             clock.format12Hour = secondClockFormat(prefs.secondClockPlace, "h:mm a")
         }
-        updateHomeAppsPadding()
+        fitHomeApps()
     }
 
-    // Keeps the apps clear of the additional lines below the date
-    private fun updateHomeAppsPadding() {
-        if (resources.configuration.orientation != Configuration.ORIENTATION_PORTRAIT) return
-        val lines = listOf(binding.secondClock, binding.weather, binding.nextEvent).count { it.isVisible }
-        binding.homeAppsLayout.updatePadding(top = (112 + lines * 28).dpToPx())
+    // Keeps the apps clear of the lines at the top and moves them closer together if they wouldn't fit
+    private fun fitHomeApps() = with(binding) {
+        if (resources.configuration.orientation != Configuration.ORIENTATION_PORTRAIT) return@with
+        val hasMoreLines = listOf(secondClock, weather, nextEvent).any { it.isVisible }
+        val anySize = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        val top = if (dateTimeLayout.isVisible && hasMoreLines) {
+            dateTimeLayout.measure(anySize, anySize)
+            (dateTimeLayout.layoutParams as FrameLayout.LayoutParams).topMargin + dateTimeLayout.measuredHeight + 8.dpToPx()
+        } else 112.dpToPx()
+        homeAppsLayout.updatePadding(top = top)
+
+        val apps = homeAppViews.filter { it.isVisible }
+        if (apps.isEmpty()) return@with
+        apps[0].measure(anySize, anySize)
+        val textHeight = apps[0].measuredHeight - apps[0].paddingTop - apps[0].paddingBottom
+        val available = getScreenHeight(requireContext()) - top - homeAppsLayout.paddingBottom
+        val padding = ((available / apps.size - textHeight) / 2)
+            .coerceIn(2.dpToPx(), resources.getDimensionPixelSize(R.dimen.home_app_padding_vertical))
+        if (apps[0].paddingTop != padding) homeAppViews.forEach { it.updatePadding(top = padding, bottom = padding) }
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
@@ -388,6 +403,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
                 prefs.getShortcutId(location)
             )
         }
+        fitHomeApps()
     }
 
     private fun setHomeAppText(

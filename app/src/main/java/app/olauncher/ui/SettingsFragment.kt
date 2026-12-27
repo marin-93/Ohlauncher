@@ -345,7 +345,12 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         }
         anchor.showPopupMenu(
             configure = { menu ->
-                shortcuts.forEachIndexed { index, shortcut -> menu.add(Menu.NONE, index, index, shortcut.label) }
+                shortcuts.forEachIndexed { index, shortcut ->
+                    val title = if (shortcut.user == viewModel.workProfile)
+                        "${shortcut.label} (${getString(R.string.profile_work)})"
+                    else shortcut.label
+                    menu.add(Menu.NONE, index, index, title)
+                }
             }
         ) { item -> viewModel.addShortcut.value = shortcuts[item.itemId] }
     }

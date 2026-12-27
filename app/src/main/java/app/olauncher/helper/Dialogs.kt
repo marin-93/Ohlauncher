@@ -32,6 +32,13 @@ fun View.showPopupMenu(
         onItemClick(item)
         true
     }
+    // Without this, the menu would stay open on the home screen after pressing home
+    val closeWithView = object : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(view: View) = Unit
+        override fun onViewDetachedFromWindow(view: View) = popup.dismiss()
+    }
+    addOnAttachStateChangeListener(closeWithView)
+    popup.setOnDismissListener { removeOnAttachStateChangeListener(closeWithView) }
     popup.show()
     return popup
 }

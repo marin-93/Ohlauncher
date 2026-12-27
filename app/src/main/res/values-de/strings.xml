@@ -35,7 +35,7 @@
     <string name="info">Info</string>
     <string name="delete">Deinstallieren</string>
     <string name="remove">Entfernen</string>
-    <string name="text_size">Textgröße</string>
+    <string name="text_size">Textgrösse</string>
     <string name="enabled">Aktiviert</string>
     <string name="disabled">Deaktiviert</string>
     <string name="please_turn_on_double_tap_to_unlock">Zum Sperren bitte Doppeltippen aktivieren</string>
@@ -54,7 +54,7 @@
     <string name="off">Aus</string>
     <string name="on">Ein</string>
     <string name="black">Schwarz</string>
-    <string name="white">Weiß</string>
+    <string name="white">Weiss</string>
     <string name="change_default_launcher">Standard-Launcher ändern</string>
     <string name="privacy">Privatsphäre</string>
     <string name="share">Teilen</string>
@@ -100,7 +100,7 @@
     <string name="support_olauncher_message">Jedes Mal, wenn Sie über unseren Link etwas kaufen, erhalten wir eine kleine Provision. Bitte speichern Sie den Link und verwenden Sie ihn bei jedem Online-Einkauf.\nDanke!</string>
     <string name="open">Link öffnen</string>
     <string name="copy">Kopieren</string>
-    <string name="close">Schließen</string>
+    <string name="close">Schliessen</string>
     <string name="not_now">Nicht jetzt</string>
     <string name="public_roadmap">Öffentliche Olauncher-Roadmap</string>
     <string name="roadmap">Roadmap</string>

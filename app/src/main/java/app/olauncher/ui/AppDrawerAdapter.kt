@@ -107,7 +107,7 @@ class AppDrawerAdapter(
     private var openContactId: Long? = null
 
     override fun getItemViewType(position: Int): Int {
-        return when (appFilteredList.getOrNull(position)) {
+        return when (currentList.getOrNull(position)) {
             is AppModel.PrivateSpaceHeader -> VIEW_TYPE_PRIVATE_HEADER
             is AppModel.Contact -> VIEW_TYPE_CONTACT
             else -> VIEW_TYPE_APP
@@ -144,8 +144,8 @@ class AppDrawerAdapter(
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         try {
-            if (appFilteredList.isEmpty() || position == RecyclerView.NO_POSITION) return
-            val appModel = appFilteredList[holder.bindingAdapterPosition]
+            // Not appFilteredList, which is already the next list while the shown one is still being replaced
+            val appModel = currentList.getOrNull(position) ?: return
             when (holder) {
                 is PrivateSpaceHeaderViewHolder -> {
                     holder.bind(
@@ -229,7 +229,7 @@ class AppDrawerAdapter(
     private fun toggleContact(contact: AppModel.Contact) {
         val previous = openContactId
         openContactId = if (previous == contact.contactId) null else contact.contactId
-        appFilteredList.forEachIndexed { index, item ->
+        currentList.forEachIndexed { index, item ->
             if (item is AppModel.Contact && (item.contactId == previous || item.contactId == openContactId))
                 notifyItemChanged(index)
         }

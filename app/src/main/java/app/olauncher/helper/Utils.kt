@@ -364,6 +364,14 @@ fun openCalendar(context: Context) {
     }
 }
 
+/** Height of the whole screen, which the launcher fills including the system bars. */
+@Suppress("DEPRECATION")
+fun getScreenHeight(context: Context): Int {
+    val metrics = DisplayMetrics()
+    (context.getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
+    return metrics.heightPixels
+}
+
 fun isTablet(context: Context): Boolean {
     val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     val metrics = DisplayMetrics()
