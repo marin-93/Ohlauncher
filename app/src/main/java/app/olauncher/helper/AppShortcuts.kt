@@ -1,13 +1,22 @@
 package app.olauncher.helper
 
 import android.content.Context
-import android.content.pm.LauncherActivityInfo
+import android.content.Intent
 import android.content.pm.LauncherApps
 import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
+import android.graphics.drawable.Icon
+import android.net.Uri
 import android.os.Build
+import android.os.Process
 import android.os.UserHandle
 import android.os.UserManager
 import androidx.annotation.RequiresApi
+import app.olauncher.R
+import app.olauncher.data.AppModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.text.Collator
 
 private const val MAX_APP_SHORTCUTS = 5
 
@@ -69,19 +78,60 @@ fun pinAppShortcut(context: Context, shortcut: ShortcutInfo): Boolean {
  * Shortcuts that have to be set up first, e.g. a Drive scan into a chosen folder or a
  * call to a chosen contact. Other launchers list these among the 1x1 widgets.
  */
-fun getConfigurableShortcuts(context: Context): List<LauncherActivityInfo> {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return emptyList()
+suspend fun getShortcutSetups(context: Context): List<AppModel.ShortcutSetup> = withContext(Dispatchers.IO) {
     val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
     val userManager = context.getSystemService(Context.USER_SERVICE) as UserManager
-    return userManager.userProfiles
+    val link = AppModel.ShortcutSetup(
+        appLabel = context.getString(R.string.custom_link),
+        appPackage = context.packageName,
+        activityInfo = null,
+        user = Process.myUserHandle(),
+    )
+    val setups = userManager.userProfiles
         .filterNot { isPrivateSpaceProfile(context, it) }
         .flatMap { profile ->
             try {
-                launcherApps.getShortcutConfigActivityList(null, profile)
+                launcherApps.getShortcutConfigActivityList(null, profile).map { info ->
+                    AppModel.ShortcutSetup(
+                        appLabel = shortcutSetupLabel(
+                            app = info.applicationInfo.loadLabel(context.packageManager).toString(),
+                            shortcut = info.label.toString(),
+                        ),
+                        appPackage = info.applicationInfo.packageName,
+                        activityInfo = info,
+                        user = profile,
+                    )
+                }
             } catch (e: Exception) {
                 e.printStackTrace()
                 emptyList()
             }
         }
-        .sortedBy { it.label.toString().lowercase() }
+        .sortedWith(compareBy(Collator.getInstance()) { it.appLabel })
+    listOf(link) + setups
+}
+
+/** "Kontakte: Direktwahl", but just "Google Drive-Scan" where the app is already named. */
+fun shortcutSetupLabel(app: String, shortcut: String): String =
+    if (shortcut.contains(app, ignoreCase = true)) shortcut else "$app: $shortcut"
+
+/**
+ * Pins a link as a shortcut of this launcher, so it behaves like the ones from other apps.
+ * Returns false if no app on this phone can open it.
+ */
+fun pinLink(context: Context, name: String, link: String): Boolean {
+    val address = if (link.contains(":")) link else "https://$link"
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(address)).addCategory(Intent.CATEGORY_BROWSABLE)
+    if (intent.resolveActivity(context.packageManager) == null) return false
+    return try {
+        val shortcut = ShortcutInfo.Builder(context, "link-" + System.currentTimeMillis())
+            .setShortLabel(name)
+            .setIcon(Icon.createWithResource(context, R.mipmap.ic_launcher))
+            .setIntent(intent)
+            .build()
+        context.getSystemService(ShortcutManager::class.java).requestPinShortcut(shortcut, null)
+    } catch (e: Exception) {
+        e.printStackTrace()
+        false
+    }
 }

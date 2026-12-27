@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.view.Gravity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.edit
+import app.olauncher.helper.SecondClock
 
 class Prefs(context: Context) {
     private val PREFS_FILENAME = "app.olauncher"
@@ -17,10 +18,13 @@ class Prefs(context: Context) {
     private val HIDE_PAUSED_WORK_APPS = "HIDE_PAUSED_WORK_APPS"
     private val SEARCH_CONTACTS = "SEARCH_CONTACTS"
     private val SHOW_AZ_INDEX = "SHOW_AZ_INDEX"
+    private val SHOW_SIDE_APPS = "SHOW_SIDE_APPS"
     private val SHOW_NEXT_EVENT = "SHOW_NEXT_EVENT"
     private val SECOND_CLOCK_PLACE = "SECOND_CLOCK_PLACE"
     private val SECOND_CLOCK_ZONE = "SECOND_CLOCK_ZONE"
+    private val SECOND_CLOCK_COUNTRY = "SECOND_CLOCK_COUNTRY"
     private val WEATHER_PLACE = "WEATHER_PLACE"
+    private val WEATHER_AT_LOCATION = "WEATHER_AT_LOCATION"
     private val WEATHER_LATITUDE = "WEATHER_LATITUDE"
     private val WEATHER_LONGITUDE = "WEATHER_LONGITUDE"
     private val WEATHER_TEMPERATURE = "WEATHER_TEMPERATURE"
@@ -90,26 +94,57 @@ class Prefs(context: Context) {
         get() = prefs.getBoolean(SHOW_AZ_INDEX, true)
         set(value) = prefs.edit { putBoolean(SHOW_AZ_INDEX, value) }
 
+    var showSideApps: Boolean
+        get() = prefs.getBoolean(SHOW_SIDE_APPS, true)
+        set(value) = prefs.edit { putBoolean(SHOW_SIDE_APPS, value) }
+
     var showNextEvent: Boolean
         get() = prefs.getBoolean(SHOW_NEXT_EVENT, false)
         set(value) = prefs.edit { putBoolean(SHOW_NEXT_EVENT, value) }
 
-    // The second clock is off while no place is set
-    val secondClockPlace: String get() = prefs.getString(SECOND_CLOCK_PLACE, "").toString()
-    val secondClockZone: String get() = prefs.getString(SECOND_CLOCK_ZONE, "").toString()
-
-    fun setSecondClock(place: String, timeZone: String) = prefs.edit {
-        putString(SECOND_CLOCK_PLACE, place)
-        putString(SECOND_CLOCK_ZONE, timeZone)
+    /** The place in this slot (1 or 2) for the second clock, or null if it is empty */
+    fun getSecondClock(slot: Int): SecondClock? {
+        val name = prefs.getString(clockKey(SECOND_CLOCK_PLACE, slot), "").toString()
+        if (name.isEmpty()) return null
+        return SecondClock(
+            name = name,
+            timeZone = prefs.getString(clockKey(SECOND_CLOCK_ZONE, slot), "").toString(),
+            country = prefs.getString(clockKey(SECOND_CLOCK_COUNTRY, slot), "").toString(),
+        )
     }
 
-    // Weather is off while no place is set
+    fun setSecondClock(slot: Int, clock: SecondClock?) = prefs.edit {
+        putString(clockKey(SECOND_CLOCK_PLACE, slot), clock?.name.orEmpty())
+        putString(clockKey(SECOND_CLOCK_ZONE, slot), clock?.timeZone.orEmpty())
+        putString(clockKey(SECOND_CLOCK_COUNTRY, slot), clock?.country.orEmpty())
+    }
+
+    private fun clockKey(key: String, slot: Int) = if (slot == 1) key else "${key}_$slot"
+
+    val secondClocks: List<SecondClock> get() = listOfNotNull(getSecondClock(1), getSecondClock(2))
+
+    // Weather is for a fixed place, for wherever the phone is, or off if neither is set
     val weatherPlace: String get() = prefs.getString(WEATHER_PLACE, "").toString()
+    val weatherAtLocation: Boolean get() = prefs.getBoolean(WEATHER_AT_LOCATION, false)
+    val isWeatherOn: Boolean get() = weatherAtLocation || weatherPlace.isNotEmpty()
     val weatherLatitude: String get() = prefs.getString(WEATHER_LATITUDE, "").toString()
     val weatherLongitude: String get() = prefs.getString(WEATHER_LONGITUDE, "").toString()
 
+    fun setWeatherAtLocation() = prefs.edit {
+        putString(WEATHER_PLACE, "")
+        putBoolean(WEATHER_AT_LOCATION, true)
+        putLong(WEATHER_LAST_UPDATED, 0L)
+    }
+
+    /** The last known location, for when a new one can't be found */
+    fun setWeatherCoordinates(latitude: String, longitude: String) = prefs.edit {
+        putString(WEATHER_LATITUDE, latitude)
+        putString(WEATHER_LONGITUDE, longitude)
+    }
+
     fun setWeatherPlace(place: String, latitude: String, longitude: String) = prefs.edit {
         putString(WEATHER_PLACE, place)
+        putBoolean(WEATHER_AT_LOCATION, false)
         putString(WEATHER_LATITUDE, latitude)
         putString(WEATHER_LONGITUDE, longitude)
         putLong(WEATHER_LAST_UPDATED, 0L)
@@ -316,7 +351,7 @@ class Prefs(context: Context) {
         get() = prefs.getBoolean(IS_SHORTCUT_SWIPE_RIGHT, false)
         set(value) = prefs.edit { putBoolean(IS_SHORTCUT_SWIPE_RIGHT, value) }
 
-    // Home screen apps are stored per position, from 1 to Constants.MAX_HOME_APPS
+    // Home screen apps are stored per position, see Constants.HOME_LOCATIONS
 
     fun getAppName(location: Int): String = prefs.getString("APP_NAME_$location", "").toString()
 
@@ -352,8 +387,10 @@ class Prefs(context: Context) {
         putString("SHORTCUT_ID_$location", shortcutId.orEmpty())
     }
 
+    fun clearHomeApp(location: Int) = setHomeApp(location, "", "", "", "", null)
+
     fun updateAppActivityClassName(packageName: String, activityClassName: String) {
-        for (i in 1..Constants.MAX_HOME_APPS) {
+        for (i in Constants.HOME_LOCATIONS) {
             if (getAppPackage(i) == packageName) setAppActivityClassName(i, activityClassName)
         }
         if (clockAppPackage == packageName) clockAppClassName = activityClassName

@@ -24,8 +24,22 @@ class HomeLinesTest {
 
     @Test
     fun `place names can't break the clock pattern`() {
-        assertEquals("'Bern' HH:mm", secondClockFormat("Bern", "HH:mm"))
-        assertEquals("'L''Aquila' HH:mm", secondClockFormat("L'Aquila", "HH:mm"))
+        assertEquals("'Bern' HH:mm", secondClockFormat(SecondClock("Bern", "Europe/Zurich", ""), "HH:mm"))
+        assertEquals("'L''Aquila' HH:mm", secondClockFormat(SecondClock("L'Aquila", "Europe/Rome", ""), "HH:mm"))
+    }
+
+    @Test
+    fun `the clock shows the flag of the place left behind`() {
+        val clocks = listOf(
+            SecondClock("Bern", "Europe/Zurich", "CH"),
+            SecondClock("São Paulo", "America/Sao_Paulo", "BR"),
+        )
+        assertEquals("BR", chooseSecondClock(clocks, now, zurich)?.country)
+        assertEquals("CH", chooseSecondClock(clocks, now, saoPaulo)?.country)
+        assertEquals(null, chooseSecondClock(clocks.take(1), now, zurich))
+        assertEquals("\uD83C\uDDE8\uD83C\uDDED", countryFlag("CH"))
+        assertEquals("", countryFlag(""))
+        assertEquals("'\uD83C\uDDE8\uD83C\uDDED' HH:mm", secondClockFormat(clocks[0], "HH:mm"))
     }
 
     @Test
@@ -37,5 +51,18 @@ class HomeLinesTest {
         assertTrue(isTomorrow(at(28, 0), today, zone))
         assertTrue(isTomorrow(at(28, 23), today, zone))
         assertFalse(isTomorrow(at(29, 0), today, zone))
+    }
+
+    @Test
+    fun `shortcuts name their app once`() {
+        assertEquals("Kontakte: Direktwahl", shortcutSetupLabel("Kontakte", "Direktwahl"))
+        assertEquals("Google Drive-Scan", shortcutSetupLabel("Drive", "Google Drive-Scan"))
+    }
+
+    @Test
+    fun `places on the home screen never overlap with other flags`() {
+        val locations = app.olauncher.data.Constants.HOME_LOCATIONS
+        assertEquals(30, locations.size)
+        assertTrue((11..17).none { it in locations })
     }
 }

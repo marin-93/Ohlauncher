@@ -26,12 +26,12 @@ class WeatherTest {
 
     @Test
     fun `places are read with rounded coordinates`() {
-        val json = """{"results":[{"name":"Bern","latitude":46.94809,"longitude":7.44744,"country":"Schweiz","admin1":"Bern","timezone":"Europe/Zurich"},
-            {"name":"São Paulo","latitude":-23.5475,"longitude":-46.63611,"country":"Brasilien","timezone":"America/Sao_Paulo"}]}"""
+        val json = """{"results":[{"name":"Bern","latitude":46.94809,"longitude":7.44744,"country":"Schweiz","admin1":"Bern","timezone":"Europe/Zurich","country_code":"CH"},
+            {"name":"São Paulo","latitude":-23.5475,"longitude":-46.63611,"country":"Brasilien","timezone":"America/Sao_Paulo","country_code":"BR"}]}"""
         assertEquals(
             listOf(
-                Place("Bern", "Bern, Schweiz", "46.95", "7.45", "Europe/Zurich"),
-                Place("São Paulo", "Brasilien", "-23.55", "-46.64", "America/Sao_Paulo"),
+                Place("Bern", "Bern, Schweiz", "46.95", "7.45", "Europe/Zurich", "CH"),
+                Place("São Paulo", "Brasilien", "-23.55", "-46.64", "America/Sao_Paulo", "BR"),
             ),
             parsePlaces(json)
         )
@@ -51,5 +51,13 @@ class WeatherTest {
         codes.forEach { assertTrue("Code $it", weatherSymbol(it, isDay = true) != 0) }
         assertEquals(0, weatherSymbol(-1, isDay = true))
         assertTrue(weatherSymbol(0, isDay = true) != weatherSymbol(0, isDay = false))
+    }
+
+    @Test
+    fun `MeteoSwiss opens in Switzerland only`() {
+        assertTrue(isInSwitzerland("46.95", "7.45"))
+        assertTrue(isInSwitzerland("46.20", "6.14"))
+        assertFalse(isInSwitzerland("-25.43", "-49.27"))
+        assertFalse(isInSwitzerland("48.14", "11.58"))
     }
 }

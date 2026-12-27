@@ -4,7 +4,6 @@ import android.app.Application
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.pm.LauncherActivityInfo
 import android.content.pm.LauncherApps
 import android.database.ContentObserver
 import android.os.Build
@@ -28,10 +27,12 @@ import app.olauncher.helper.describeWeather
 import app.olauncher.helper.fetchWeather
 import app.olauncher.helper.formattedTimeSpent
 import app.olauncher.helper.getAppsList
+import app.olauncher.helper.getApproximateLocation
 import app.olauncher.helper.getContacts
 import app.olauncher.helper.getNextEvent
 import app.olauncher.helper.getPrivateSpaceApps
 import app.olauncher.helper.getPrivateSpaceUserHandle
+import app.olauncher.helper.getShortcutSetups
 import app.olauncher.helper.getWorkProfile
 import app.olauncher.helper.hasBeenHours
 import app.olauncher.helper.hasBeenMinutes
@@ -53,8 +54,8 @@ import java.util.Calendar
 
 private const val NEW_APPS_REFRESH_MINUTES = 10
 
-/** [places] is null if the search itself failed, e.g. without a connection. */
-class PlaceSearch(val forClock: Boolean, val places: List<Place>?)
+/** [clockSlot] is null when searching for the weather. [places] is null if the search itself failed, e.g. without a connection. */
+class PlaceSearch(val clockSlot: Int?, val places: List<Place>?)
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val appContext by lazy { application.applicationContext }
@@ -90,6 +91,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var contactsObserver: ContentObserver? = null
 
     val nextEvent = MutableLiveData<NextEvent?>()
+    val shortcutSetups = MutableLiveData<List<AppModel>>()
 
     /** For the home screen, null when there is nothing to show */
     val weather = MutableLiveData<WeatherDisplay?>()
@@ -109,7 +111,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val requestCalendarPermission = SingleLiveEvent<Unit?>()
     val createBackup = SingleLiveEvent<Unit?>()
     val restoreBackup = SingleLiveEvent<Unit?>()
-    val addShortcut = SingleLiveEvent<LauncherActivityInfo>()
+    val requestLocationPermission = SingleLiveEvent<Unit?>()
+    val addShortcut = SingleLiveEvent<AppModel.ShortcutSetup>()
     val settingsChanged = MutableLiveData<Unit>()
 
     // Home button for recents feature disabled
@@ -134,7 +137,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
 
-            in Constants.FLAG_SET_HOME_APP_1..Constants.FLAG_SET_HOME_APP_LAST -> saveHomeApp(appModel, flag)
+            in Constants.HOME_LOCATIONS -> saveHomeApp(appModel, flag)
+            Constants.FLAG_ADD_SHORTCUT -> if (appModel is AppModel.ShortcutSetup) addShortcut.value = appModel
 
             Constants.FLAG_SET_SWIPE_LEFT_APP -> saveSwipeApp(appModel, isLeft = true)
             Constants.FLAG_SET_SWIPE_RIGHT_APP -> saveSwipeApp(appModel, isLeft = false)
@@ -179,9 +183,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         refreshHome(false)
     }
 
+    /** Puts a new shortcut in the first free place on the home screen. Returns false if all are taken. */
+    fun placeOnHomeScreen(shortcut: AppModel.PinnedShortcut): Boolean {
+        val count = prefs.homeAppsNum
+        val position = (1..count).firstOrNull { prefs.getAppPackage(it).isEmpty() } ?: (count + 1)
+        if (position > Constants.MAX_HOME_APPS) return false
+        if (position > count) prefs.homeAppsNum = position
+        saveHomeApp(shortcut, position)
+        refreshHome(true)
+        return true
+    }
+
+    fun loadShortcutSetups() {
+        viewModelScope.launch { shortcutSetups.value = getShortcutSetups(appContext) }
+    }
+
     private fun saveSwipeApp(appModel: AppModel, isLeft: Boolean) {
         when (appModel) {
-            is AppModel.PrivateSpaceHeader, is AppModel.Contact -> return
             is AppModel.App -> {
                 if (isLeft) {
                     prefs.appNameSwipeLeft = appModel.appLabel
@@ -217,6 +235,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     prefs.shortcutIdSwipeRight = appModel.shortcutId
                 }
             }
+
+            else -> return
         }
         updateSwipeApps()
     }
@@ -415,15 +435,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshWeather() {
         showWeather()
-        if (prefs.weatherPlace.isEmpty()) return
+        if (!prefs.isWeatherOn) return
         if (prefs.weatherLastUpdated.hasBeenMinutes(Constants.WEATHER_REFRESH_MINUTES).not()) return
         if (weatherJob?.isActive == true) return
         weatherJob = viewModelScope.launch {
-            val latitude = prefs.weatherLatitude
-            val longitude = prefs.weatherLongitude
-            val current = fetchWeather(latitude, longitude) ?: return@launch
-            // The place may have been changed in the meantime
-            if (latitude != prefs.weatherLatitude || longitude != prefs.weatherLongitude) return@launch
+            if (prefs.weatherAtLocation)
+                getApproximateLocation(appContext)?.let { (latitude, longitude) ->
+                    prefs.setWeatherCoordinates(latitude, longitude)
+                }
+            if (prefs.weatherLatitude.isEmpty()) return@launch
+            val current = fetchWeather(prefs.weatherLatitude, prefs.weatherLongitude) ?: return@launch
             prefs.setWeather(current.temperature, current.code, current.isDay, System.currentTimeMillis())
             showWeather()
         }
@@ -433,12 +454,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // Rather nothing than the weather from this morning
         val outdated = prefs.weatherLastUpdated.hasBeenHours(Constants.WEATHER_EXPIRY_HOURS)
         weather.value =
-            if (prefs.weatherPlace.isEmpty() || outdated) null
+            if (!prefs.isWeatherOn || outdated) null
             else appContext.describeWeather(Weather(prefs.weatherTemperature, prefs.weatherCode, prefs.weatherIsDay))
     }
 
-    fun findPlaces(name: String, forClock: Boolean) {
-        viewModelScope.launch { placeSearch.value = PlaceSearch(forClock, searchPlaces(name)) }
+    fun findPlaces(name: String, clockSlot: Int?) {
+        viewModelScope.launch { placeSearch.value = PlaceSearch(clockSlot, searchPlaces(name)) }
+    }
+
+    fun setWeatherAtLocation() {
+        weatherJob?.cancel()
+        prefs.setWeatherAtLocation()
+        refreshWeather()
     }
 
     fun setWeatherPlace(place: Place?) {

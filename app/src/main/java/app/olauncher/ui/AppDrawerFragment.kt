@@ -27,6 +27,8 @@ import app.olauncher.data.Constants
 import app.olauncher.data.Prefs
 import app.olauncher.databinding.FragmentAppDrawerBinding
 import app.olauncher.helper.deletePinnedShortcut
+import app.olauncher.helper.getAppShortcuts
+import app.olauncher.helper.getUserHandleFromString
 import app.olauncher.helper.hideKeyboard
 import app.olauncher.helper.isEinkDisplay
 import app.olauncher.helper.isSystemAnimationsDisabled
@@ -95,15 +97,47 @@ class AppDrawerFragment : BaseFragment() {
     }
 
     private fun initViews() {
-        if (flag == Constants.FLAG_HIDDEN_APPS)
-            binding.search.queryHint = getString(R.string.hidden_apps)
-        else if (flag in Constants.FLAG_SET_HOME_APP_1..Constants.FLAG_SET_WEATHER_APP)
-            binding.search.queryHint = getString(R.string.select_app)
+        updateHeader()
         try {
             searchTextView = binding.search.findViewById(R.id.search_src_text)
             searchTextView?.gravity = prefs.appLabelAlignment
         } catch (e: Exception) {
             e.printStackTrace()
+        }
+    }
+
+    private fun updateHeader() {
+        binding.search.queryHint = when (flag) {
+            Constants.FLAG_LAUNCH_APP -> binding.search.queryHint
+            Constants.FLAG_HIDDEN_APPS -> getString(R.string.hidden_apps)
+            Constants.FLAG_ADD_SHORTCUT -> getString(R.string.select_shortcut)
+            in Constants.PAIR_LOCATIONS -> getString(R.string.select_pair_app)
+            else -> getString(R.string.select_app)
+        }
+        // An occupied place on the home screen can be emptied, or get a second app next to it
+        val isOccupied = canRename && flag in Constants.HOME_LOCATIONS
+        binding.placeBar.isVisible = isOccupied
+        binding.addPairApp.isVisible = isOccupied
+                && flag in Constants.ROWS
+                && prefs.getAppPackage(Constants.PAIR_APP_OFFSET + flag).isEmpty()
+    }
+
+    private fun choosePairApp() {
+        flag += Constants.PAIR_APP_OFFSET
+        canRename = false
+        updateHeader()
+        updateCombinedAppList()
+        binding.recyclerView.scrollToPosition(0)
+    }
+
+    /** The neighbour's own shortcuts are the most likely choice, e.g. the SwissPass next to the timetable. */
+    private fun getNeighbourShortcuts(): List<AppModel.AppShortcut> {
+        if (flag !in Constants.PAIR_LOCATIONS) return emptyList()
+        val neighbour = flag - Constants.PAIR_APP_OFFSET
+        val user = getUserHandleFromString(requireContext(), prefs.getAppUser(neighbour))
+        return getAppShortcuts(requireContext(), prefs.getAppPackage(neighbour), user).mapNotNull {
+            val label = it.shortLabel ?: it.longLabel ?: return@mapNotNull null
+            AppModel.AppShortcut(label.toString(), it)
         }
     }
 
@@ -162,6 +196,10 @@ class AppDrawerFragment : BaseFragment() {
             flag,
             prefs.appLabelAlignment,
             appClickListener = { appModel ->
+                if (appModel is AppModel.AppShortcut) {
+                    shortcutClicked(appModel.shortcut)
+                    return@AppDrawerAdapter
+                }
                 viewModel.selectedApp(appModel, flag)
                 if (flag == Constants.FLAG_LAUNCH_APP || flag == Constants.FLAG_HIDDEN_APPS)
                     findNavController().popBackStack(R.id.mainFragment, false)
@@ -178,16 +216,6 @@ class AppDrawerFragment : BaseFragment() {
             },
             appDeleteListener = { appModel ->
                 when (appModel) {
-                    is AppModel.PrivateSpaceHeader, is AppModel.Contact -> {}
-                    is AppModel.PinnedShortcut ->
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1) {
-                            requireContext().deletePinnedShortcut(
-                                packageName = appModel.appPackage,
-                                shortcutIdToDelete = appModel.shortcutId,
-                                user = appModel.user,
-                            )
-                        }
-
                     is AppModel.App -> {
                         if (appModel.user != Process.myUserHandle()) {
                             openAppInfo(requireContext(), appModel.user, appModel.appPackage)
@@ -198,6 +226,17 @@ class AppDrawerFragment : BaseFragment() {
                             requireContext().uninstall(appModel.appPackage)
                         }
                     }
+
+                    is AppModel.PinnedShortcut ->
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1) {
+                            requireContext().deletePinnedShortcut(
+                                packageName = appModel.appPackage,
+                                shortcutIdToDelete = appModel.shortcutId,
+                                user = appModel.user,
+                            )
+                        }
+
+                    else -> {}
                 }
                 viewModel.reloadApps()
             },
@@ -316,6 +355,12 @@ class AppDrawerFragment : BaseFragment() {
                     adapter.setAppList(it.toMutableList())
                 }
             }
+        } else if (flag == Constants.FLAG_ADD_SHORTCUT) {
+            viewModel.shortcutSetups.observe(viewLifecycleOwner) {
+                currentAppList = it
+                scheduleListUpdate()
+            }
+            viewModel.loadShortcutSetups()
         } else {
             viewModel.appList.observe(viewLifecycleOwner) {
                 currentAppList = it
@@ -372,6 +417,8 @@ class AppDrawerFragment : BaseFragment() {
             }
         }
 
+        if (!showWorkApps) combined.addAll(0, getNeighbourShortcuts())
+
         adapter.setAppList(combined)
         if (!binding.search.query.isNullOrBlank()) adapter.filter.filter(binding.search.query)
         updateProfileBar(hasWorkApps)
@@ -383,7 +430,7 @@ class AppDrawerFragment : BaseFragment() {
         profilePersonal.alpha = if (showWorkApps) 0.5f else 1f
         profileWork.alpha = if (showWorkApps) 1f else 0.5f
         val paused = viewModel.workProfilePaused.value == true
-        profilePause.isVisible = showWorkApps && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+        profilePause.isVisible = showWorkApps && flag == Constants.FLAG_LAUNCH_APP && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
         profilePause.setText(if (paused) R.string.work_resume else R.string.work_pause)
     }
 
@@ -405,6 +452,12 @@ class AppDrawerFragment : BaseFragment() {
     }
 
     private fun initClickListeners() {
+        binding.addPairApp.setOnClickListener { choosePairApp() }
+        binding.clearApp.setOnClickListener {
+            prefs.clearHomeApp(flag)
+            viewModel.refreshHome(true)
+            closeDrawer()
+        }
         binding.profilePersonal.setOnClickListener { showProfile(work = false) }
         binding.profileWork.setOnClickListener { showProfile(work = true) }
         binding.profilePause.setOnClickListener { viewModel.toggleWorkProfile() }
@@ -420,7 +473,7 @@ class AppDrawerFragment : BaseFragment() {
                 return@setOnClickListener
             }
 
-            if (flag in Constants.FLAG_SET_HOME_APP_1..Constants.FLAG_SET_HOME_APP_LAST)
+            if (flag in Constants.HOME_LOCATIONS)
                 prefs.setAppName(flag, name)
             closeDrawer()
         }

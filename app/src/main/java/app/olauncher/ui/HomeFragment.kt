@@ -8,6 +8,7 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
@@ -29,14 +30,16 @@ import app.olauncher.data.AppModel
 import app.olauncher.data.Constants
 import app.olauncher.data.Prefs
 import app.olauncher.databinding.FragmentHomeBinding
+import app.olauncher.databinding.HomeRowBinding
 import app.olauncher.helper.WeatherDisplay
 import app.olauncher.helper.appUsagePermissionGranted
+import app.olauncher.helper.chooseSecondClock
 import app.olauncher.helper.describeEvent
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.expandNotificationDrawer
 import app.olauncher.helper.getScreenHeight
 import app.olauncher.helper.getUserHandleFromString
-import app.olauncher.helper.hasOtherTime
+import app.olauncher.helper.isInSwitzerland
 import app.olauncher.helper.isPackageInstalled
 import app.olauncher.helper.openAlarmApp
 import app.olauncher.helper.openCalendar
@@ -53,6 +56,8 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
+private const val MIN_TEXT_SCALE = 0.65f
+
 class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListener {
 
     private lateinit var prefs: Prefs
@@ -62,13 +67,12 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
     private val binding get() = _binding!!
 
     // In the order of their positions, which start at 1
+    private val rows: List<HomeRowBinding>
+        get() = with(binding) { listOf(row1, row2, row3, row4, row5, row6, row7, row8, row9, row10) }
+
+    // Every app view carries its location as its tag, see Constants.HOME_LOCATIONS
     private val homeAppViews: List<TextView>
-        get() = with(binding) {
-            listOf(
-                homeApp1, homeApp2, homeApp3, homeApp4, homeApp5,
-                homeApp6, homeApp7, homeApp8, homeApp9, homeApp10
-            )
-        }
+        get() = rows.flatMap { listOf(it.app, it.pairApp, it.sideApp) }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = FragmentHomeBinding.inflate(inflater, container, false)
@@ -90,7 +94,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
 
     override fun onResume() {
         super.onResume()
-        populateHomeScreen(false)
+        populateHomeScreen()
         populateSecondClock()
         viewModel.refreshWeather()
         viewModel.refreshNextEvent()
@@ -110,14 +114,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
             R.id.setDefaultLauncher -> viewModel.resetLauncherLiveData.call()
             R.id.tvScreenTime -> openScreenTimeDigitalWellbeing()
 
-            else -> {
-                try { // Launch app
-                    val appLocation = view.tag.toString().toInt()
-                    homeAppClicked(appLocation)
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                }
-            }
+            else -> (view.tag as? Int)?.let { homeAppClicked(it) }
         }
     }
 
@@ -145,32 +142,22 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
             )
     }
 
-    // MeteoSwiss, unless another app was chosen with a long press
+    // MeteoSwiss at home and a worldwide app elsewhere, unless another one was chosen with a long press
     private fun openWeatherApp() {
-        if (prefs.weatherAppPackage.isNotBlank())
-            launchApp(
-                "Weather",
-                prefs.weatherAppPackage,
-                prefs.weatherAppClassName,
-                prefs.weatherAppUser
-            )
-        else if (requireContext().isPackageInstalled(Constants.METEOSWISS_PACKAGE))
-            launchApp(
-                "MeteoSwiss",
-                Constants.METEOSWISS_PACKAGE,
-                null,
-                Process.myUserHandle().toString()
-            )
-        else
-            requireContext().openUrl(Constants.URL_METEOSWISS)
+        if (prefs.weatherAppPackage.isNotBlank()) {
+            launchApp("Weather", prefs.weatherAppPackage, prefs.weatherAppClassName, prefs.weatherAppUser)
+            return
+        }
+        val inSwitzerland = isInSwitzerland(prefs.weatherLatitude, prefs.weatherLongitude)
+        val apps = if (inSwitzerland) listOf(Constants.METEOSWISS_PACKAGE) else Constants.WORLD_WEATHER_PACKAGES
+        val app = apps.firstOrNull { requireContext().isPackageInstalled(it) }
+        if (app != null) launchApp("Weather", app, null, Process.myUserHandle().toString())
+        else requireContext().openUrl(if (inSwitzerland) Constants.URL_METEOSWISS else Constants.URL_WORLD_WEATHER)
     }
 
     override fun onLongClick(view: View): Boolean {
-        val homeAppIndex = homeAppViews.indexOf(view)
-        if (homeAppIndex >= 0) {
-            // The flag for choosing a home screen app is its position
-            val location = homeAppIndex + 1
-            showAppList(location, prefs.getAppName(location).isNotEmpty(), true)
+        (view.tag as? Int)?.let { location ->
+            chooseHomeApp(location)
             return true
         }
         when (view.id) {
@@ -214,6 +201,10 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         return true
     }
 
+    // The flag for choosing a home screen app is its location
+    private fun chooseHomeApp(location: Int) =
+        showAppList(location, rename = prefs.getAppName(location).isNotEmpty(), includeHiddenApps = true)
+
     private fun initObservers() {
         if (prefs.firstSettingsOpen) {
             binding.firstRunTips.visibility = View.VISIBLE
@@ -221,7 +212,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         } else binding.firstRunTips.visibility = View.GONE
 
         viewModel.refreshHome.observe(viewLifecycleOwner) {
-            populateHomeScreen(it)
+            populateHomeScreen()
         }
         viewModel.isOlauncherDefault.observe(viewLifecycleOwner, Observer {
             if (it != true) {
@@ -238,7 +229,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
             populateDateTime()
         }
         viewModel.workProfilePaused.observe(viewLifecycleOwner) {
-            populateHomeScreen(true)
+            populateHomeScreen()
         }
         viewModel.nextEvent.observe(viewLifecycleOwner) {
             binding.nextEvent.text = it?.let { event -> requireContext().describeEvent(event) }
@@ -260,6 +251,12 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
     private fun initSwipeTouchListener() {
         val context = requireContext()
         binding.mainLayout.setOnTouchListener(getSwipeGestureListener(context))
+        rows.forEachIndexed { index, row ->
+            val location = index + 1
+            row.app.tag = location
+            row.pairApp.tag = Constants.PAIR_APP_OFFSET + location
+            row.sideApp.tag = Constants.SIDE_APP_OFFSET + location
+        }
         homeAppViews.forEach { it.setOnTouchListener(getViewSwipeTouchListener(context, it)) }
     }
 
@@ -289,7 +286,10 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         val verticalGravity = if (prefs.homeBottomAlignment) Gravity.BOTTOM else Gravity.CENTER_VERTICAL
         binding.homeAppsLayout.gravity = horizontalGravity or verticalGravity
         binding.dateTimeLayout.gravity = horizontalGravity
-        homeAppViews.forEach { it.gravity = horizontalGravity }
+        rows.forEach {
+            it.root.gravity = horizontalGravity
+            it.app.gravity = horizontalGravity
+        }
     }
 
     private fun populateDateTime() {
@@ -319,14 +319,13 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
     }
 
     private fun populateSecondClock() {
-        val clock = binding.secondClock
-        // Hidden at home: the same time twice helps nobody
-        val show = hasOtherTime(prefs.secondClockZone, System.currentTimeMillis(), TimeZone.getDefault())
-        clock.isVisible = show
-        if (show) {
-            clock.timeZone = prefs.secondClockZone
-            clock.format24Hour = secondClockFormat(prefs.secondClockPlace, "HH:mm")
-            clock.format12Hour = secondClockFormat(prefs.secondClockPlace, "h:mm a")
+        val view = binding.secondClock
+        val clock = chooseSecondClock(prefs.secondClocks, System.currentTimeMillis(), TimeZone.getDefault())
+        view.isVisible = clock != null
+        if (clock != null) {
+            view.timeZone = clock.timeZone
+            view.format24Hour = secondClockFormat(clock, "HH:mm")
+            view.format12Hour = secondClockFormat(clock, "h:mm a")
         }
         fitHomeApps()
     }
@@ -342,14 +341,17 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         } else 112.dpToPx()
         homeAppsLayout.updatePadding(top = top)
 
-        val apps = homeAppViews.filter { it.isVisible }
-        if (apps.isEmpty()) return@with
-        apps[0].measure(anySize, anySize)
-        val textHeight = apps[0].measuredHeight - apps[0].paddingTop - apps[0].paddingBottom
+        val visibleRows = rows.count { it.root.isVisible }
+        if (visibleRows == 0) return@with
+        // Rows with several apps may have smaller letters
+        val sample = rows.map { it.app }.maxBy { it.textSize }
+        sample.measure(anySize, anySize)
+        val textHeight = sample.measuredHeight - sample.paddingTop - sample.paddingBottom
         val available = getScreenHeight(requireContext()) - top - homeAppsLayout.paddingBottom
-        val padding = ((available / apps.size - textHeight) / 2)
+        val padding = ((available / visibleRows - textHeight) / 2)
             .coerceIn(2.dpToPx(), resources.getDimensionPixelSize(R.dimen.home_app_padding_vertical))
-        if (apps[0].paddingTop != padding) homeAppViews.forEach { it.updatePadding(top = padding, bottom = padding) }
+        if (sample.paddingTop != padding)
+            (homeAppViews + rows.map { it.pairSeparator }).forEach { it.updatePadding(top = padding, bottom = padding) }
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
@@ -379,32 +381,81 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         binding.tvScreenTime.setPadding(10.dpToPx())
     }
 
-    private fun populateHomeScreen(appCountUpdated: Boolean) {
-        if (appCountUpdated) hideHomeApps()
+    private fun populateHomeScreen() {
         populateDateTime()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
             populateScreenTime()
 
-        homeAppViews.take(prefs.homeAppsNum).forEachIndexed { index, textView ->
-            val location = index + 1
-            // Checked first: while work apps are paused their shortcuts can't be read and would look deleted
-            if (prefs.hidePausedWorkApps && viewModel.isPausedWorkApp(prefs.getAppUser(location))) {
-                textView.visibility = View.GONE
-                return@forEachIndexed
-            }
-            textView.visibility = View.VISIBLE
-            setHomeAppText(
-                textView,
-                prefs.getAppName(location),
-                prefs.getAppPackage(location),
-                prefs.getAppUser(location),
-                prefs.getIsShortcut(location),
-                prefs.getShortcutId(location)
-            )
-        }
+        populateHomeApps()
         fitHomeApps()
     }
+
+    private fun populateHomeApps() {
+        val count = prefs.homeAppsNum
+        val showSideApps = prefs.showSideApps
+        // Shows where to tap until the first one is set, after that empty places stay empty
+        val showPlus = showSideApps
+                && (1..count).none { prefs.getAppPackage(Constants.SIDE_APP_OFFSET + it).isNotEmpty() }
+
+        rows.forEachIndexed { index, row ->
+            val location = index + 1
+            if (location > count) {
+                row.root.isVisible = false
+                return@forEachIndexed
+            }
+            // Checked first: while work apps are paused their shortcuts can't be read and would look deleted
+            val showApp = !isHiddenWorkApp(location)
+            if (showApp) showHomeApp(row.app, location)
+            row.app.isVisible = showApp
+
+            val hasPairApp = hasVisibleApp(Constants.PAIR_APP_OFFSET + location)
+            if (hasPairApp) showHomeApp(row.pairApp, Constants.PAIR_APP_OFFSET + location)
+            row.pairApp.isVisible = hasPairApp
+            row.pairSeparator.isVisible = hasPairApp && showApp
+
+            val hasSideApp = showSideApps && hasVisibleApp(Constants.SIDE_APP_OFFSET + location)
+            if (hasSideApp) showHomeApp(row.sideApp, Constants.SIDE_APP_OFFSET + location)
+            else row.sideApp.text = if (showPlus) "+" else ""
+            row.sideApp.alpha = if (hasSideApp) 1f else 0.5f
+            row.sideApp.isVisible = showSideApps
+
+            row.root.isVisible = showApp || hasPairApp || hasSideApp
+            fitRowWidth(row)
+        }
+    }
+
+    // Several apps in one row get smaller letters if they wouldn't fit side by side
+    private fun fitRowWidth(row: HomeRowBinding) {
+        val views = listOf(row.app, row.pairSeparator, row.pairApp, row.sideApp)
+        val normalSize = resources.getDimension(R.dimen.text_large)
+        views.forEach { it.setTextSize(TypedValue.COMPLEX_UNIT_PX, normalSize) }
+        val padding = binding.homeAppsLayout.paddingLeft + binding.homeAppsLayout.paddingRight
+        val available = resources.displayMetrics.widthPixels - padding
+        val needed = views.filter { it.isVisible }.sumOf {
+            // Room for a finger, also where the right place is still empty
+            val minWidth = if (it === row.sideApp) 48.dpToPx() else 0
+            maxOf(minWidth, (it.paint.measureText(it.text.ifEmpty { it.hint ?: "" }.toString())).toInt() + it.paddingLeft + it.paddingRight)
+        }
+        if (needed <= available) return
+        val size = normalSize * maxOf(MIN_TEXT_SCALE, available.toFloat() / needed)
+        views.forEach { it.setTextSize(TypedValue.COMPLEX_UNIT_PX, size) }
+    }
+
+    private fun hasVisibleApp(location: Int): Boolean =
+        prefs.getAppPackage(location).isNotEmpty() && !isHiddenWorkApp(location)
+
+    private fun isHiddenWorkApp(location: Int): Boolean =
+        prefs.hidePausedWorkApps && viewModel.isPausedWorkApp(prefs.getAppUser(location))
+
+    private fun showHomeApp(textView: TextView, location: Int) = setHomeAppText(
+        textView,
+        prefs.getAppName(location),
+        prefs.getAppPackage(location),
+        prefs.getAppUser(location),
+        prefs.getIsShortcut(location),
+        prefs.getShortcutId(location)
+    )
 
     private fun setHomeAppText(
         textView: TextView,
@@ -443,8 +494,6 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         return launcherApps.getShortcuts(query, getUserHandleFromString(requireContext(), userString))
             ?.any { it.id == shortcutId } == true
     }
-
-    private fun hideHomeApps() = homeAppViews.forEach { it.visibility = View.GONE }
 
     private fun launchAppOrShortcut(
         appName: String,
@@ -507,6 +556,11 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
     }
 
     private fun homeAppClicked(location: Int) {
+        if (location !in Constants.ROWS && prefs.getAppPackage(location).isEmpty()) {
+            // An empty place on the right only reacts while it shows its plus sign
+            if (homeAppViews.first { it.tag == location }.text.isNotEmpty()) chooseHomeApp(location)
+            return
+        }
         launchAppOrShortcut(
             appName = prefs.getAppName(location),
             packageName = prefs.getAppPackage(location),

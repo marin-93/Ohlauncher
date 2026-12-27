@@ -1,5 +1,7 @@
 package app.olauncher.data
 
+import android.content.pm.LauncherActivityInfo
+import android.content.pm.ShortcutInfo
 import android.os.UserHandle
 import java.text.CollationKey
 
@@ -53,6 +55,28 @@ sealed class AppModel : Comparable<AppModel> {
     ) : AppModel() {
         override val key: CollationKey? = null
         override val appPackage: String = ""
+        override val isNew: Boolean = false
+    }
+
+    /** A shortcut that still has to be set up. Without [activityInfo] it is a link typed in by hand. */
+    data class ShortcutSetup(
+        override val appLabel: String,
+        override val appPackage: String,
+        val activityInfo: LauncherActivityInfo?,
+        override val user: UserHandle,
+    ) : AppModel() {
+        override val key: CollationKey? = null
+        override val isNew: Boolean = false
+    }
+
+    /** One of the shortcuts an app offers, listed on its own while choosing what goes next to that app. */
+    data class AppShortcut(
+        override val appLabel: String,
+        val shortcut: ShortcutInfo,
+    ) : AppModel() {
+        override val key: CollationKey? = null
+        override val appPackage: String = shortcut.`package`
+        override val user: UserHandle = shortcut.userHandle
         override val isNew: Boolean = false
     }
 

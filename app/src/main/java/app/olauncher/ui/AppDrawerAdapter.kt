@@ -73,6 +73,11 @@ class AppDrawerAdapter(
 
                 oldItem is AppModel.PrivateSpaceHeader && newItem is AppModel.PrivateSpaceHeader -> true
 
+                oldItem is AppModel.AppShortcut && newItem is AppModel.AppShortcut ->
+                    oldItem.shortcut.id == newItem.shortcut.id
+
+                oldItem is AppModel.ShortcutSetup && newItem is AppModel.ShortcutSetup -> oldItem == newItem
+
                 oldItem is AppModel.Contact && newItem is AppModel.Contact ->
                     oldItem.contactId == newItem.contactId
 
@@ -288,7 +293,7 @@ class AppDrawerAdapter(
         val positions = LinkedHashMap<String, Int>()
         for ((index, app) in appsList.withIndex()) {
             if (app is AppModel.PrivateSpaceHeader) break
-            if (app.appPackage.isEmpty()) continue
+            if (app.appPackage.isEmpty() || app is AppModel.AppShortcut) continue
             positions.getOrPut(indexLetter(app.appLabel)) { index }
         }
         return positions
@@ -419,7 +424,8 @@ class AppDrawerAdapter(
 
             appTitle.setOnClickListener { clickListener(appModel) }
             appTitle.setOnLongClickListener {
-                if (appModel.appPackage.isNotEmpty()) {
+                val hasMenu = appModel is AppModel.App || appModel is AppModel.PinnedShortcut
+                if (hasMenu && appModel.appPackage.isNotEmpty()) {
                     showMenu(flag, appModel, appDeleteListener, appInfoListener, appHideListener, appRenameListener)
                     if (appModel is AppModel.App && flag != Constants.FLAG_HIDDEN_APPS)
                         showShortcuts(appModel, appLabelGravity, shortcutClickListener, shortcutPinListener)

@@ -58,6 +58,18 @@ object Constants {
     const val FLAG_SET_CALENDAR_APP = 14
     const val FLAG_SET_SCREEN_TIME_APP = 15
     const val FLAG_SET_WEATHER_APP = 16
+    const val FLAG_ADD_SHORTCUT = 17
+
+    // A row of the home screen has room for up to three apps: "app / pair app        side app".
+    // Their locations are the row (1 to 10), plus 20 on the right, plus 40 for the one next to the first
+    const val SIDE_APP_OFFSET = 20
+    const val PAIR_APP_OFFSET = 40
+    val ROWS = 1..MAX_HOME_APPS
+    val PAIR_LOCATIONS = PAIR_APP_OFFSET + 1..PAIR_APP_OFFSET + MAX_HOME_APPS
+
+    /** All places on the home screen. They double as the flag for choosing their app. */
+    val HOME_LOCATIONS: Set<Int> =
+        ROWS.toSet() + ROWS.map { SIDE_APP_OFFSET + it } + PAIR_LOCATIONS
 
     const val REQUEST_CODE_LAUNCHER_SELECTOR = 678
 
@@ -71,6 +83,10 @@ object Constants {
     const val URL_GITHUB = "https://github.com/marin-93/Ohlauncher"
     const val URL_METEOSWISS = "https://www.meteoschweiz.admin.ch"
     const val METEOSWISS_PACKAGE = "ch.admin.meteoswiss"
+
+    // Outside Switzerland: Pixel Weather or Yr, both cover the whole world
+    val WORLD_WEATHER_PACKAGES = listOf("com.google.android.apps.weather", "no.nrk.yr")
+    const val URL_WORLD_WEATHER = "https://www.yr.no"
 
     const val WEATHER_REFRESH_MINUTES = 30
     const val WEATHER_EXPIRY_HOURS = 3

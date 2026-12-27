@@ -26,20 +26,26 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.NavController
 import androidx.navigation.findNavController
+import app.olauncher.data.AppModel
 import app.olauncher.data.Constants
 import app.olauncher.data.Prefs
 import app.olauncher.databinding.ActivityMainBinding
+import app.olauncher.databinding.DialogLinkBinding
 import app.olauncher.helper.Backup
+import app.olauncher.helper.createDialog
 import app.olauncher.helper.getColorFromAttr
 import app.olauncher.helper.hasBeenMinutes
 import app.olauncher.helper.hasCalendarPermission
 import app.olauncher.helper.hasContactsPermission
+import app.olauncher.helper.hasLocationPermission
 import app.olauncher.helper.isDefaultLauncher
 import app.olauncher.helper.OlDialog
 import app.olauncher.helper.isEinkDisplay
 import app.olauncher.helper.isSystemAnimationsDisabled
 import app.olauncher.helper.isTablet
+import app.olauncher.helper.pinLink
 import app.olauncher.helper.resetLauncherViaFakeActivity
+import app.olauncher.helper.showKeyboard
 import app.olauncher.helper.showLauncherSelector
 import app.olauncher.helper.showMessageDialog
 import app.olauncher.helper.showToast
@@ -71,6 +77,12 @@ class MainActivity : AppCompatActivity() {
     private val calendarPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         prefs.showNextEvent = granted
         if (!granted) showToast(R.string.calendar_permission_denied)
+        viewModel.settingsChanged.value = Unit
+    }
+
+    private val locationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) viewModel.setWeatherAtLocation()
+        else showToast(R.string.location_permission_denied)
         viewModel.settingsChanged.value = Unit
     }
 
@@ -251,6 +263,9 @@ class MainActivity : AppCompatActivity() {
         viewModel.requestCalendarPermission.observe(this) {
             calendarPermission.launch(Manifest.permission.READ_CALENDAR)
         }
+        viewModel.requestLocationPermission.observe(this) {
+            locationPermission.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+        }
         viewModel.createBackup.observe(this) {
             val date = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date())
             launchPicker { backupFile.launch("ohlauncher-$date.json") }
@@ -259,8 +274,8 @@ class MainActivity : AppCompatActivity() {
             // Some file managers don't know the JSON type, so allow any file
             launchPicker { restoreFile.launch(arrayOf("*/*")) }
         }
-        viewModel.addShortcut.observe(this) {
-            setUpShortcut(it)
+        viewModel.addShortcut.observe(this) { setup ->
+            if (setup.activityInfo == null) showLinkDialog() else setUpShortcut(setup.activityInfo)
         }
         viewModel.showDialog.observe(this) {
             when (it) {
@@ -325,8 +340,29 @@ class MainActivity : AppCompatActivity() {
         // Permissions aren't part of a backup
         if (prefs.searchContacts && !hasContactsPermission()) prefs.searchContacts = false
         if (prefs.showNextEvent && !hasCalendarPermission()) prefs.showNextEvent = false
+        if (prefs.weatherAtLocation && !hasLocationPermission()) viewModel.setWeatherPlace(null)
         showToast(R.string.backup_restored)
         recreate()
+    }
+
+    private fun showLinkDialog() {
+        var fields: DialogLinkBinding? = null
+        messageDialog?.dismiss()
+        messageDialog = createDialog(
+            title = R.string.custom_link,
+            action = R.string.add,
+            message = R.string.custom_link_message,
+            onAction = {
+                val name = fields?.linkName?.text?.toString()?.trim().orEmpty()
+                val address = fields?.linkAddress?.text?.toString()?.trim().orEmpty()
+                if (name.isEmpty() || address.isEmpty()) showToast(R.string.custom_link_incomplete)
+                // The shortcut arrives through PinItemActivity like any other
+                else if (!pinLink(this, name, address)) showToast(R.string.custom_link_not_supported)
+            },
+        ) { container ->
+            DialogLinkBinding.inflate(layoutInflater, container, false).also { fields = it }.root
+        }.also { it.showRespectingStatusBar() }
+        fields?.linkName?.showKeyboard()
     }
 
     private fun setUpShortcut(activityInfo: LauncherActivityInfo) {
@@ -344,14 +380,39 @@ class MainActivity : AppCompatActivity() {
 
     private fun pinConfiguredShortcut(data: Intent?) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val pinned = try {
-            data?.let { getSystemService(LauncherApps::class.java).getPinItemRequest(it) }?.accept() == true
+        val shortcut = try {
+            data?.let { getSystemService(LauncherApps::class.java).getPinItemRequest(it) }
+                ?.takeIf { it.accept() }
+                ?.shortcutInfo
         } catch (e: Exception) {
             e.printStackTrace()
-            false
+            null
         }
-        showToast(if (pinned) R.string.shortcut_pinned else R.string.shortcut_pin_failed)
         viewModel.reloadApps()
+        if (shortcut == null) showToast(R.string.shortcut_pin_failed)
+        else offerHomeScreen(shortcut)
+    }
+
+    private fun offerHomeScreen(shortcut: ShortcutInfo) {
+        messageDialog?.dismiss()
+        messageDialog = createDialog(
+            title = R.string.shortcut_pinned,
+            action = R.string.shortcut_to_home,
+            message = R.string.shortcut_pinned_message,
+            neutral = R.string.shortcut_list_only,
+            onAction = {
+                val placed = viewModel.placeOnHomeScreen(
+                    AppModel.PinnedShortcut(
+                        appLabel = (shortcut.shortLabel ?: shortcut.longLabel ?: "").toString(),
+                        key = null,
+                        appPackage = shortcut.`package`,
+                        shortcutId = shortcut.id,
+                        user = shortcut.userHandle,
+                    )
+                )
+                if (!placed) showToast(R.string.home_screen_full)
+            },
+        ).also { it.showRespectingStatusBar() }
     }
 
     @SuppressLint("SourceLockedOrientationActivity")
