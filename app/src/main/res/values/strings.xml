@@ -158,4 +158,5 @@
     <string name="location_unknown">Never</string>
     <string name="location_found">Location updated</string>
     <string name="location_not_found">Location not found. Is it turned on in Android?</string>
+    <string name="weather_search">Weather %1$s</string>
 </resources>

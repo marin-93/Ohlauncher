@@ -2,6 +2,7 @@ package app.olauncher.helper
 
 import android.content.Context
 import android.telephony.TelephonyManager
+import app.olauncher.R
 import java.util.TimeZone
 
 /** One of the two places that matter, e.g. the old and the new home. [country] is a code like "CH". */
@@ -31,8 +32,16 @@ fun chooseClocks(places: List<HomePlace>, country: String, now: Long, here: Time
 fun hasOtherTime(timeZone: String, now: Long, here: TimeZone): Boolean =
     timeZone.isNotEmpty() && TimeZone.getTimeZone(timeZone).getOffset(now) != here.getOffset(now)
 
-/** Pattern for a TextClock with the flag of the country in front, or the name if there is none. */
+/** Flags drawn like the weather symbols. For other countries the font has one, see [countryFlag]. */
+fun flagSymbol(country: String): Int = when (country.uppercase()) {
+    "CH" -> R.drawable.ic_flag_ch
+    "BR" -> R.drawable.ic_flag_br
+    else -> 0
+}
+
+/** Pattern for a TextClock with the flag of the country in front if it isn't drawn, or the name if there is none. */
 fun secondClockFormat(clock: HomePlace, timePattern: String): String {
+    if (flagSymbol(clock.country) != 0) return timePattern
     val label = countryFlag(clock.country).ifEmpty { clock.name }
     // Quotes keep letters in the name from being read as part of the pattern
     return "'${label.replace("'", "''")}' $timePattern"

@@ -14,14 +14,14 @@ class HomeLinesTest {
     private val saoPaulo = TimeZone.getTimeZone("America/Sao_Paulo")
     private val now = 1_798_405_320_000L
 
-    private val swissHome = HomePlace("Zürich", "Europe/Zurich", "CH", "47.37", "8.55")
-    private val brazilHome = HomePlace("Curitiba", "America/Sao_Paulo", "BR", "-25.43", "-49.27")
-    private val places = listOf(swissHome, brazilHome)
+    private val swissPlace = HomePlace("Bern", "Europe/Zurich", "CH", "46.95", "7.45")
+    private val brazilPlace = HomePlace("Rio de Janeiro", "America/Sao_Paulo", "BR", "-22.91", "-43.17")
+    private val places = listOf(swissPlace, brazilPlace)
 
     @Test
     fun `at one place the other one is shown`() {
-        assertEquals(listOf(brazilHome), chooseClocks(places, "ch", now, zurich))
-        assertEquals(listOf(swissHome), chooseClocks(places, "br", now, saoPaulo))
+        assertEquals(listOf(brazilPlace), chooseClocks(places, "ch", now, zurich))
+        assertEquals(listOf(swissPlace), chooseClocks(places, "br", now, saoPaulo))
     }
 
     @Test
@@ -32,17 +32,20 @@ class HomeLinesTest {
 
     @Test
     fun `without a mobile network the time zone decides`() {
-        assertEquals(listOf(brazilHome), chooseClocks(places, "", now, zurich))
-        assertEquals(listOf(swissHome), chooseClocks(places, "", now, saoPaulo))
+        assertEquals(listOf(brazilPlace), chooseClocks(places, "", now, zurich))
+        assertEquals(listOf(swissPlace), chooseClocks(places, "", now, saoPaulo))
         assertEquals(places, chooseClocks(places, "", now, TimeZone.getTimeZone("Asia/Tokyo")))
     }
 
     @Test
     fun `clocks carry the flag of their country`() {
-        assertEquals("'\uD83C\uDDE8\uD83C\uDDED' HH:mm", secondClockFormat(swissHome, "HH:mm"))
+        // Drawn ones are next to the clock, not part of its text
+        assertEquals("HH:mm", secondClockFormat(swissPlace, "HH:mm"))
+        assertTrue(flagSymbol("CH") != 0 && flagSymbol("br") != 0 && flagSymbol("CH") != flagSymbol("BR"))
+        assertEquals("'\uD83C\uDDEF\uD83C\uDDF5' HH:mm", secondClockFormat(swissPlace.copy(country = "JP"), "HH:mm"))
         assertEquals("", countryFlag(""))
         // Quotes in names can't break the pattern
-        assertEquals("'L''Aquila' HH:mm", secondClockFormat(swissHome.copy(name = "L'Aquila", country = ""), "HH:mm"))
+        assertEquals("'L''Aquila' HH:mm", secondClockFormat(swissPlace.copy(name = "L'Aquila", country = ""), "HH:mm"))
     }
 
     @Test

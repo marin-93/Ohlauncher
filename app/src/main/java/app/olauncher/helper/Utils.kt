@@ -2,6 +2,7 @@ package app.olauncher.helper
 
 import android.annotation.SuppressLint
 import android.app.WallpaperManager
+import android.app.SearchManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -400,6 +401,19 @@ fun Context.openUrl(url: String) {
     val intent = Intent(Intent.ACTION_VIEW)
     intent.data = Uri.parse(url)
     startActivity(intent)
+}
+
+/** In the Google app if there is one, otherwise in the browser. */
+fun Context.searchWithGoogle(query: String) {
+    try {
+        startActivity(
+            Intent(Intent.ACTION_WEB_SEARCH)
+                .setPackage(Constants.GOOGLE_APP_PACKAGE)
+                .putExtra(SearchManager.QUERY, query)
+        )
+    } catch (e: Exception) {
+        openUrl(Constants.URL_GOOGLE_SEARCH + Uri.encode(query))
+    }
 }
 
 fun Context.isSystemApp(packageName: String, user: UserHandle? = null): Boolean {

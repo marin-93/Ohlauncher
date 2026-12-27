@@ -29,32 +29,47 @@
             android:textSize="@dimen/time_size"
             tools:text="02:34" />
 
-        <TextView
-            android:id="@+id/date"
-            style="@style/TextDefault"
+        <!-- Date, places and their weather, each in its own column -->
+        <TableLayout
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:format12Hour="EEE, dd MMM"
-            android:format24Hour="EEE, dd MMM"
-            android:paddingHorizontal="3dp"
-            android:textSize="@dimen/date_size"
-            tools:text="Thu, 30 Dec" />
+            android:layout_height="wrap_content">
 
-        <TextView
-            android:id="@+id/weather"
-            style="@style/TextDefault"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:drawablePadding="6dp"
-            android:gravity="center_vertical"
-            android:paddingHorizontal="3dp"
-            android:paddingVertical="2dp"
-            android:textSize="@dimen/date_size"
-            android:visibility="gone"
-            tools:drawableStart="@drawable/ic_weather_cloud"
-            tools:text="12°"
-            tools:visibility="visible" />
+            <TableRow android:gravity="center_vertical">
+
+                <TextView
+                    android:id="@+id/date"
+                    style="@style/TextDefault"
+                    android:maxLines="1"
+                    android:paddingHorizontal="3dp"
+                    android:paddingVertical="2dp"
+                    android:textSize="@dimen/date_size"
+                    tools:text="Thu, 30 Dec" />
+
+                <TextView
+                    android:id="@+id/weather"
+                    style="@style/TextDefault"
+                    android:layout_marginStart="14dp"
+                    android:drawablePadding="6dp"
+                    android:gravity="center_vertical"
+                    android:maxLines="1"
+                    android:paddingHorizontal="3dp"
+                    android:paddingVertical="2dp"
+                    android:textSize="@dimen/date_size"
+                    android:visibility="gone"
+                    tools:drawableStart="@drawable/ic_weather_cloud"
+                    tools:text="12°"
+                    tools:visibility="visible" />
+            </TableRow>
+
+            <!-- The other of the two places, or both while being elsewhere -->
+            <include
+                android:id="@+id/place1"
+                layout="@layout/home_place" />
+
+            <include
+                android:id="@+id/place2"
+                layout="@layout/home_place" />
+        </TableLayout>
 
         <TextView
             android:id="@+id/nextEvent"
@@ -70,15 +85,6 @@
             android:visibility="gone"
             tools:text="14:00 Zahnarzt"
             tools:visibility="visible" />
-
-        <!-- Below everything about here: the other of the two places, or both while being elsewhere -->
-        <include
-            android:id="@+id/place1"
-            layout="@layout/home_place" />
-
-        <include
-            android:id="@+id/place2"
-            layout="@layout/home_place" />
     </LinearLayout>
 
     <!-- Screen time-->

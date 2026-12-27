@@ -156,4 +156,5 @@
     <string name="wallpaper">Hintergrundbild</string>
     <string name="keep_current">Beibehalten</string>
     <string name="theme_wallpaper_message">Aktuelles Hintergrundbild behalten oder ein einfarbiges passend zum neuen Stil?</string>
+    <string name="weather_search">Wetter %1$s</string>
 </resources>
