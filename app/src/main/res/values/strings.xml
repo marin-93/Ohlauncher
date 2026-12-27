@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name" translatable="false">Olauncher</string>
+    <string name="app_name" translatable="false">Ohlauncher</string>
     <string name="github" translatable="false">Github</string>
     <string name="lock_layout_description" translatable="false">lock layout description to be used a unique id to lock screen</string>
     <!-- Home button for recents feature disabled -->
@@ -27,7 +27,7 @@
     <string name="app">App</string>
     <string name="set_as_default_launcher">Set as default launcher</string>
     <string name="set_as_default_launcher_u"><u>Set as default launcher</u></string>
-    <string name="set_as_default_launcher_first">Set Olauncher default first</string>
+    <string name="set_as_default_launcher_first">Set Ohlauncher default first</string>
     <string name="app_text_color">Text color</string>
     <string name="double_tap_to_lock_screen">Double tap to lock</string>
     <string name="home_button_show_recents">Home button for recents</string>
@@ -81,15 +81,14 @@
     <string name="system_default">System</string>
     <string name="dark">Dark</string>
     <string name="light">Light</string>
-    <string name="welcome_to_olauncher_settings">Welcome to the settings!
-        \n\nRemember, if you have any questions, our About page has the answer.</string>
+    <string name="welcome_to_olauncher_settings">Welcome to the settings!\n\nTip: Long press an app in the list to hide or rename it, or to see its shortcuts. Long press a shortcut to add it to the list.</string>
     <string name="rate_us_message">Hi, you won\'t see this message again.
         \n\nIf you\'re finding Olauncher useful, could you please leave a 5-star review? It\'ll mean the world to us. Thank you!</string>
     <string name="share_message">We need your help! We believe everyone should know about Olauncher and its benefits, but we can\'t do it alone.
         \n\nCould you please share Olauncher with your friends, family, and followers? Thank you for your support! ❤</string>
     <!--    <string name="share_message">Your monthly reminder - you should use your phone, not the other way round. Stay strong. You\'re doing great!-->
     <!--         \n\nIf you have a moment to spare, could you please share Olauncher with others? Olauncher needs people. More importantly, people need Olauncher.</string>-->
-    <string name="keyboard_message">Hi, keyboard is the fastest way to find and launch apps in Olauncher. Can we request you to keep this On for a few more days and then decide?
+    <string name="keyboard_message">Hi, keyboard is the fastest way to find and launch apps in Ohlauncher. Can we request you to keep this On for a few more days and then decide?
         \n\nThe choice is always yours.</string>
     <string name="digital_wellbeing_message">If you want to set time limits for certain apps, Digital Wellbeing feature of Android can help you do it.           Please search for Digital Wellbeing in your phone settings and enable it.</string>
     <string name="app_usage_message">To show/hide your screen time on the home screen, please allow or disallow the app usage permission.
@@ -111,10 +110,10 @@
     <string name="date_only">Date only</string>
     <string name="bottom_on">Bottom: On</string>
     <string name="bottom_off">Bottom: Off</string>
-    <string name="please_set_olauncher_as_default_first">Please set Olauncher as default first</string>
+    <string name="please_set_olauncher_as_default_first">Please set Ohlauncher as default first</string>
     <string name="affiliate">Affiliate</string>
     <string name="tip_start_typing_for_rename">Tip: Start typing for app RENAME option</string>
-    <string name="hidden_apps_message">Note: Tap on \'Olauncher\' at the top of this Settings page to find your hidden apps.\n\nMore details available in our About page.</string>
+    <string name="hidden_apps_message">Tap \'Ohlauncher\' at the top of the settings to find your hidden apps.</string>
     <string name="accessibility_permission">Accessibility permission</string>
     <string name="accessibility_disclosure">Olauncher uses the Accessibility Service API for one feature only: Double tap to lock. It lets Olauncher lock your screen when you double tap on the home screen.
     \n\nThe service only sees taps inside Olauncher, and only uses them to lock your screen. It does not look at other apps or anything you type.
@@ -180,4 +179,53 @@
     <string name="invalid_shortcut">Invalid shortcut</string>
     <string name="shortcut_not_found">Shortcut not found</string>
     <string name="unable_to_open_shortcut">Unable to open shortcut</string>
+
+    <!-- Ohlauncher -->
+    <string name="tag_9" translatable="false">9</string>
+    <string name="tag_10" translatable="false">10</string>
+    <string name="whatsapp" translatable="false">WhatsApp</string>
+    <string name="select_app">Select an app</string>
+    <string name="app_list">App list</string>
+    <string name="profile_personal">Personal</string>
+    <string name="profile_work">Work</string>
+    <string name="work_pause">Pause</string>
+    <string name="work_resume">Turn on</string>
+    <string name="hide_paused_work_apps">Hide work apps while paused</string>
+    <string name="search_contacts">Contacts in search</string>
+    <string name="contacts_permission_denied">Without this permission, contacts can\'t be searched. You can allow it in the app info.</string>
+    <string name="contact">Contact</string>
+    <string name="contact_call">Call</string>
+    <string name="contact_sms">SMS</string>
+    <string name="show_az_index">A–Z bar</string>
+    <string name="add_shortcut">Add shortcut…</string>
+    <string name="no_shortcuts_found">None of your apps offer such shortcuts</string>
+    <string name="weather">Weather</string>
+    <string name="search">Search</string>
+    <string name="turn_off">Turn off</string>
+    <string name="weather_place_hint">Place or postcode</string>
+    <string name="weather_place_message">For which place should the weather be shown?</string>
+    <string name="weather_place_not_found">No place found</string>
+    <string name="weather_search_failed">Search failed. Are you online?</string>
+    <string name="weather_clear">clear</string>
+    <string name="weather_mainly_clear">mostly clear</string>
+    <string name="weather_partly_cloudy">partly cloudy</string>
+    <string name="weather_overcast">overcast</string>
+    <string name="weather_fog">fog</string>
+    <string name="weather_drizzle">drizzle</string>
+    <string name="weather_freezing_rain">freezing rain</string>
+    <string name="weather_rain">rain</string>
+    <string name="weather_snow">snow</string>
+    <string name="weather_showers">showers</string>
+    <string name="weather_snow_showers">snow showers</string>
+    <string name="weather_thunderstorm">thunderstorm</string>
+    <string name="backup">Backup</string>
+    <string name="create_backup">Create backup…</string>
+    <string name="restore_backup">Restore backup</string>
+    <string name="restore_choose_file">Choose file</string>
+    <string name="restore_message">All current settings of this launcher will be replaced by those from the backup.</string>
+    <string name="backup_saved">Backup saved</string>
+    <string name="backup_failed">Backup could not be saved</string>
+    <string name="backup_restored">Settings restored</string>
+    <string name="backup_invalid">This file isn\'t a valid backup</string>
+    <string name="credits">Based on Olauncher (GPLv3)\nWeather: Open-Meteo.com, MeteoSwiss (CC BY 4.0)\nSource code on GitHub</string>
 </resources>

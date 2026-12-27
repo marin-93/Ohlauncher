@@ -14,18 +14,33 @@ android {
     }
 
     defaultConfig {
-        applicationId "app.olauncher"
-        minSdkVersion 24
+        applicationId "io.github.marin93.ohlauncher"
+        minSdkVersion 26
         targetSdkVersion 36
-        versionCode 117
-        versionName "v6.11.5"
+        // CI counts up, so every build installs over the previous one
+        versionCode((System.getenv("VERSION_CODE") ?: "1") as Integer)
+        versionName "1.0"
 
         resourceConfigurations += ["en", "ar", "cs", "da", "de", "el", "es-rES", "es-rUS", "fa", "fi", "fr", "iw", "hi", "hr", "hu", "in", "it", "ja", "ko", "nb", "nl", "pl", "pt-rBR", "ro", "ru-rRU", "sv", "th", "tr", "uk", "vi", "zh", "zh-rTW"]
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // The key comes from GitHub secrets and never belongs in this repository
+    def keystorePath = System.getenv("KEYSTORE_FILE")
+    signingConfigs {
+        if (keystorePath) {
+            release {
+                storeFile file(keystorePath)
+                storePassword System.getenv("KEYSTORE_PASSWORD")
+                keyAlias "ohlauncher"
+                keyPassword System.getenv("KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (keystorePath) signingConfig signingConfigs.release
             debuggable false
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
@@ -36,6 +51,10 @@ android {
             applicationIdSuffix ".debug"
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
+    }
+    lint {
+        // New texts exist in English and German only
+        disable 'MissingTranslation'
     }
     buildFeatures {
         viewBinding = true
@@ -62,11 +81,9 @@ dependencies {
     // Navigation
     implementation libs.navigation.fragment.ktx
 
-    // Work Manager
-    implementation libs.work.runtime.ktx
-
     //Material dependency
     implementation libs.material
 
     testImplementation libs.junit
+    testImplementation libs.json
 }

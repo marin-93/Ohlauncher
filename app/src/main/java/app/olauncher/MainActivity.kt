@@ -1,5 +1,6 @@
 package app.olauncher
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.BroadcastReceiver
@@ -7,14 +8,18 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ActivityInfo
+import android.content.pm.LauncherActivityInfo
 import android.content.pm.LauncherApps
 import android.content.pm.ShortcutInfo
 import android.content.res.Configuration
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.lifecycle.ViewModelProvider
@@ -24,30 +29,26 @@ import androidx.navigation.findNavController
 import app.olauncher.data.Constants
 import app.olauncher.data.Prefs
 import app.olauncher.databinding.ActivityMainBinding
+import app.olauncher.helper.Backup
 import app.olauncher.helper.getColorFromAttr
-import app.olauncher.helper.hasBeenDays
 import app.olauncher.helper.hasBeenHours
 import app.olauncher.helper.hasBeenMinutes
-import app.olauncher.helper.isDarkThemeOn
-import app.olauncher.helper.isDaySince
+import app.olauncher.helper.hasContactsPermission
 import app.olauncher.helper.isDefaultLauncher
 import app.olauncher.helper.OlDialog
 import app.olauncher.helper.isEinkDisplay
-import app.olauncher.helper.isOlauncherDefault
 import app.olauncher.helper.isSystemAnimationsDisabled
 import app.olauncher.helper.isTablet
-import app.olauncher.helper.openUrl
-import app.olauncher.helper.rateApp
 import app.olauncher.helper.resetLauncherViaFakeActivity
-import app.olauncher.helper.setPlainWallpaper
-import app.olauncher.helper.shareApp
 import app.olauncher.helper.showLauncherSelector
 import app.olauncher.helper.showMessageDialog
 import app.olauncher.helper.showToast
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.util.Calendar
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
@@ -60,6 +61,24 @@ class MainActivity : AppCompatActivity() {
     private var profileReceiver: BroadcastReceiver? = null
     private var launcherAppsCallback: LauncherApps.Callback? = null
     private var messageDialog: OlDialog? = null
+
+    private val contactsPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        prefs.searchContacts = granted
+        if (!granted) showToast(R.string.contacts_permission_denied)
+        viewModel.settingsChanged.value = Unit
+    }
+
+    private val backupFile = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri -> uri?.let { writeBackup(it) } }
+
+    private val restoreFile = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri -> uri?.let { readBackup(it) } }
+
+    private val shortcutSetup = registerForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result -> if (result.resultCode == Activity.RESULT_OK) pinConfiguredShortcut(result.data) }
 
 //    override fun onBackPressed() {
 //        if (navController.currentDestination?.id != R.id.mainFragment)
@@ -110,19 +129,33 @@ class MainActivity : AppCompatActivity() {
 
         window.addFlags(FLAG_LAYOUT_NO_LIMITS)
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-            profileReceiver = object : BroadcastReceiver() {
-                override fun onReceive(context: Context?, intent: Intent?) {
-                    viewModel.isPrivateSpaceToggling = false
-                    viewModel.getPrivateSpaceAppList()
-                }
+        registerProfileReceiver()
+    }
+
+    private fun registerProfileReceiver() {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                viewModel.isPrivateSpaceToggling = false
+                viewModel.updateWorkProfile()
+                viewModel.getPrivateSpaceAppList()
             }
-            val filter = IntentFilter().apply {
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_MANAGED_PROFILE_AVAILABLE)
+            addAction(Intent.ACTION_MANAGED_PROFILE_UNAVAILABLE)
+            addAction(Intent.ACTION_MANAGED_PROFILE_ADDED)
+            addAction(Intent.ACTION_MANAGED_PROFILE_REMOVED)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
                 addAction(Intent.ACTION_PROFILE_AVAILABLE)
                 addAction(Intent.ACTION_PROFILE_UNAVAILABLE)
             }
-            registerReceiver(profileReceiver, filter)
         }
+        // Only the system sends these, so other apps don't need to reach the receiver
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+            registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        else
+            registerReceiver(receiver, filter)
+        profileReceiver = receiver
     }
 
     override fun onStart() {
@@ -189,11 +222,6 @@ class MainActivity : AppCompatActivity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         AppCompatDelegate.setDefaultNightMode(prefs.appTheme)
-        if (prefs.dailyWallpaper && AppCompatDelegate.getDefaultNightMode() == AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM) {
-            setPlainWallpaper()
-            viewModel.setWallpaperWorker()
-            recreate()
-        }
     }
 
     private fun initObservers(viewModel: MainViewModel) {
@@ -206,49 +234,24 @@ class MainActivity : AppCompatActivity() {
             else
                 showLauncherSelector(Constants.REQUEST_CODE_LAUNCHER_SELECTOR)
         }
-        viewModel.checkForMessages.observe(this) {
-            checkForMessages()
+        viewModel.requestContactsPermission.observe(this) {
+            contactsPermission.launch(Manifest.permission.READ_CONTACTS)
+        }
+        viewModel.createBackup.observe(this) {
+            val date = SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date())
+            launchPicker { backupFile.launch("ohlauncher-$date.json") }
+        }
+        viewModel.restoreBackup.observe(this) {
+            // Some file managers don't know the JSON type, so allow any file
+            launchPicker { restoreFile.launch(arrayOf("*/*")) }
+        }
+        viewModel.addShortcut.observe(this) {
+            setUpShortcut(it)
         }
         viewModel.showDialog.observe(this) {
             when (it) {
                 Constants.Dialog.ABOUT -> {
                     showMessage(R.string.app_name, R.string.welcome_to_olauncher_settings, R.string.okay) {}
-                }
-
-                Constants.Dialog.WALLPAPER -> {
-                    prefs.wallpaperMsgShown = true
-                    prefs.userState = Constants.UserState.REVIEW
-                    showMessage(R.string.did_you_know, R.string.wallpaper_message, R.string.enable) {
-                        prefs.dailyWallpaper = true
-                        viewModel.setWallpaperWorker()
-                        showToast(getString(R.string.your_wallpaper_will_update_shortly))
-                    }
-                }
-
-                Constants.Dialog.REVIEW -> {
-                    prefs.userState = Constants.UserState.RATE
-                    showMessage(R.string.hey, R.string.review_message, R.string.leave_a_review) {
-                        prefs.rateClicked = true
-                        showToast("😇❤️")
-                        rateApp()
-                    }
-                }
-
-                Constants.Dialog.RATE -> {
-                    prefs.userState = Constants.UserState.SHARE
-                    showMessage(R.string.app_name, R.string.rate_us_message, R.string.rate_now) {
-                        prefs.rateClicked = true
-                        showToast("🤩❤️")
-                        rateApp()
-                    }
-                }
-
-                Constants.Dialog.SHARE -> {
-                    prefs.shareShownTime = System.currentTimeMillis()
-                    showMessage(R.string.hey, R.string.share_message, R.string.share_now) {
-                        showToast("😊❤️")
-                        shareApp()
-                    }
                 }
 
                 Constants.Dialog.HIDDEN -> {
@@ -266,12 +269,6 @@ class MainActivity : AppCompatActivity() {
                         startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
                     }
                 }
-
-                Constants.Dialog.PRO_MESSAGE -> {
-                    showMessage(R.string.hey, R.string.pro_message, R.string.olauncher_pro) {
-                        openUrl(Constants.URL_OLAUNCHER_PRO)
-                    }
-                }
             }
         }
     }
@@ -281,58 +278,65 @@ class MainActivity : AppCompatActivity() {
         messageDialog = showMessageDialog(title, message, action, clickListener)
     }
 
-    private fun checkForMessages() {
-        if (prefs.firstOpenTime == 0L)
-            prefs.firstOpenTime = System.currentTimeMillis()
+    private fun launchPicker(launch: () -> Unit) {
+        try {
+            launch()
+        } catch (e: Exception) {
+            e.printStackTrace()
+            showToast(R.string.unable_to_open_app)
+        }
+    }
 
-        val calendar = Calendar.getInstance()
-        val dayOfYear = calendar.get(Calendar.DAY_OF_YEAR)
-        if (dayOfYear == 1 && dayOfYear != prefs.shownOnDayOfYear) {
-            prefs.shownOnDayOfYear = dayOfYear
-            showMessage(R.string.hey, R.string.new_year_wish, R.string.cheers) {}
-            return
-        } else if (dayOfYear == 32 && dayOfYear != prefs.shownOnDayOfYear) {
-            prefs.shownOnDayOfYear = dayOfYear
-            showMessage(R.string.hey, R.string.new_year_wish_1, R.string.cheers) {}
+    private fun writeBackup(uri: Uri) {
+        val saved = try {
+            contentResolver.openOutputStream(uri, "wt")?.use { it.write(Backup.create(this).toByteArray()) } != null
+        } catch (e: Exception) {
+            e.printStackTrace()
+            false
+        }
+        showToast(if (saved) R.string.backup_saved else R.string.backup_failed)
+    }
+
+    private fun readBackup(uri: Uri) {
+        val json = try {
+            contentResolver.openInputStream(uri)?.use { it.bufferedReader().readText() }
+        } catch (e: Exception) {
+            e.printStackTrace()
+            null
+        }
+        if (json == null || !Backup.restore(this, json)) {
+            showToast(R.string.backup_invalid)
             return
         }
+        // The contacts permission isn't part of a backup
+        if (prefs.searchContacts && !hasContactsPermission()) prefs.searchContacts = false
+        showToast(R.string.backup_restored)
+        recreate()
+    }
 
-        when (prefs.userState) {
-            Constants.UserState.START -> {
-                if (prefs.firstOpenTime.hasBeenMinutes(10))
-                    prefs.userState = Constants.UserState.WALLPAPER
-            }
-
-            Constants.UserState.WALLPAPER -> {
-                if (prefs.wallpaperMsgShown || prefs.dailyWallpaper)
-                    prefs.userState = Constants.UserState.REVIEW
-                else if (isOlauncherDefault(this))
-                    viewModel.showDialog.postValue(Constants.Dialog.WALLPAPER)
-            }
-
-            Constants.UserState.REVIEW -> {
-                if (prefs.rateClicked)
-                    prefs.userState = Constants.UserState.SHARE
-                else if (isOlauncherDefault(this) && prefs.firstOpenTime.hasBeenHours(1))
-                    viewModel.showDialog.postValue(Constants.Dialog.REVIEW)
-            }
-
-            Constants.UserState.RATE -> {
-                if (prefs.rateClicked)
-                    prefs.userState = Constants.UserState.SHARE
-                else if (isOlauncherDefault(this)
-                    && prefs.firstOpenTime.isDaySince() >= 7
-                    && calendar.get(Calendar.HOUR_OF_DAY) >= 16
-                ) viewModel.showDialog.postValue(Constants.Dialog.RATE)
-            }
-
-            Constants.UserState.SHARE -> {
-                if (isOlauncherDefault(this) && prefs.firstOpenTime.hasBeenDays(14)
-                    && prefs.shareShownTime.isDaySince() >= 70
-                    && calendar.get(Calendar.HOUR_OF_DAY) >= 16
-                ) viewModel.showDialog.postValue(Constants.Dialog.SHARE)
-            }
+    private fun setUpShortcut(activityInfo: LauncherActivityInfo) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        try {
+            val launcherApps = getSystemService(LauncherApps::class.java)
+            val intentSender = launcherApps.getShortcutConfigActivityIntent(activityInfo)
+            if (intentSender == null) showToast(R.string.unable_to_open_app)
+            else shortcutSetup.launch(IntentSenderRequest.Builder(intentSender).build())
+        } catch (e: Exception) {
+            e.printStackTrace()
+            showToast(R.string.set_as_default_launcher_first)
         }
+    }
+
+    private fun pinConfiguredShortcut(data: Intent?) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val pinned = try {
+            data?.let { getSystemService(LauncherApps::class.java).getPinItemRequest(it) }?.accept() == true
+        } catch (e: Exception) {
+            e.printStackTrace()
+            false
+        }
+        showToast(if (pinned) R.string.shortcut_pinned else R.string.shortcut_pin_failed)
+        viewModel.getAppList()
     }
 
     @SuppressLint("SourceLockedOrientationActivity")
@@ -348,12 +352,6 @@ class MainActivity : AppCompatActivity() {
         messageDialog?.dismiss()
         if (navController.currentDestination?.id != R.id.mainFragment)
             navController.popBackStack(R.id.mainFragment, false)
-    }
-
-    private fun setPlainWallpaper() {
-        if (this.isDarkThemeOn())
-            setPlainWallpaper(this, android.R.color.black)
-        else setPlainWallpaper(this, android.R.color.white)
     }
 
     private fun openLauncherChooser(resetFailed: Boolean) {
@@ -404,11 +402,6 @@ class MainActivity : AppCompatActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         when (requestCode) {
-            Constants.REQUEST_CODE_ENABLE_ADMIN -> {
-                if (resultCode == Activity.RESULT_OK)
-                    prefs.lockModeOn = true
-            }
-
             Constants.REQUEST_CODE_LAUNCHER_SELECTOR -> {
                 if (resultCode == Activity.RESULT_OK)
                     resetLauncherViaFakeActivity()

@@ -1,23 +1,20 @@
 package app.olauncher.ui
 
-import android.app.admin.DevicePolicyManager
-import android.content.ComponentName
-import android.content.Context
-import android.content.Intent
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
-import android.provider.Settings
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.Menu
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.bundleOf
+import androidx.core.view.isVisible
 import androidx.lifecycle.ViewModelProvider
 import androidx.navigation.fragment.findNavController
 import app.olauncher.BuildConfig
@@ -25,39 +22,33 @@ import app.olauncher.MainViewModel
 import app.olauncher.R
 import app.olauncher.data.Constants
 import app.olauncher.data.Prefs
-import app.olauncher.databinding.DialogNotWorkingBinding
 import app.olauncher.databinding.DialogTextSizeBinding
+import app.olauncher.databinding.DialogWeatherPlaceBinding
 import app.olauncher.databinding.FragmentSettingsBinding
 import app.olauncher.helper.appUsagePermissionGranted
 import app.olauncher.helper.createDialog
+import app.olauncher.helper.WeatherPlace
 import app.olauncher.helper.getColorFromAttr
+import app.olauncher.helper.getConfigurableShortcuts
+import app.olauncher.helper.hasContactsPermission
 import app.olauncher.helper.hideStatusBar
-import app.olauncher.helper.isAccessServiceEnabled
-import app.olauncher.helper.isDarkThemeOn
-import app.olauncher.helper.isEinkDisplay
-import app.olauncher.helper.isOlauncherDefault
 import app.olauncher.helper.isTablet
 import app.olauncher.helper.openAppInfo
 import app.olauncher.helper.openUrl
-import app.olauncher.helper.rateApp
 import app.olauncher.helper.setPlainWallpaper
-import app.olauncher.helper.shareApp
 import app.olauncher.helper.OlDialog
+import app.olauncher.helper.showKeyboard
 import app.olauncher.helper.showPopupMenu
 import app.olauncher.helper.showStatusBar
 import app.olauncher.helper.showToast
-import app.olauncher.listener.DeviceAdmin
 
 class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListener {
 
     private lateinit var prefs: Prefs
     private lateinit var viewModel: MainViewModel
-    private lateinit var deviceManager: DevicePolicyManager
-    private lateinit var componentName: ComponentName
 
     private var _binding: FragmentSettingsBinding? = null
     private val binding get() = _binding!!
-    private val showPentastic = System.currentTimeMillis() % 2 == 0L
     private var dialog: OlDialog? = null
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
@@ -73,18 +64,10 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         } ?: throw Exception("Invalid Activity")
         viewModel.isOlauncherDefault()
 
-        deviceManager = requireContext().getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
-        componentName = ComponentName(requireContext(), DeviceAdmin::class.java)
-        checkAdminPermission()
-
         binding.homeAppsNum.text = prefs.homeAppsNum.toString()
-        populateProMessage()
         populateKeyboardText()
         populateScreenTimeOnOff()
-        populateLockSettings()
-        // Home button for recents feature disabled
-        // populateHomeButtonRecents()
-        populateWallpaperText()
+        populateNewSettings()
         populateAppThemeText()
         populateTextSize()
         populateBoldFont()
@@ -92,28 +75,34 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         populateStatusBar()
         populateDateTime()
         populateSwipeApps()
-        populateActionHints()
         initClickListeners()
         initObservers()
-
-        if (showPentastic)
-            binding.footer.text = getText(R.string.new_app_minimal_todo_lists)
     }
 
     override fun onClick(view: View) {
         when (view.id) {
             R.id.olauncherHiddenApps -> showHiddenApps()
-            R.id.moreFeatures -> viewModel.showDialog.postValue(Constants.Dialog.PRO_MESSAGE)
             R.id.screenTimeOnOff -> viewModel.showDialog.postValue(Constants.Dialog.DIGITAL_WELLBEING)
             R.id.appInfo -> openAppInfo(requireContext(), Process.myUserHandle(), BuildConfig.APPLICATION_ID)
             R.id.setLauncher -> viewModel.resetLauncherLiveData.call()
-            R.id.toggleLock -> toggleLockMode()
-            // Home button for recents feature disabled
-            // R.id.homeButtonRecents -> toggleHomeButtonRecents()
             R.id.autoShowKeyboard -> toggleKeyboardText()
             R.id.homeAppsNum -> showHomeAppsNumMenu(view)
-            R.id.dailyWallpaperUrl -> requireContext().openUrl(prefs.dailyWallpaperUrl)
-            R.id.dailyWallpaper -> toggleDailyWallpaperUpdate()
+            R.id.weatherPlace -> showWeatherDialog()
+            R.id.hidePausedWorkApps -> {
+                prefs.hidePausedWorkApps = !prefs.hidePausedWorkApps
+                populateNewSettings()
+                viewModel.refreshHome(true)
+            }
+
+            R.id.searchContacts -> toggleSearchContacts()
+            R.id.showAzIndex -> {
+                prefs.showAzIndex = !prefs.showAzIndex
+                populateNewSettings()
+            }
+
+            R.id.addShortcut -> showShortcutMenu(view)
+            R.id.createBackup -> viewModel.createBackup.call()
+            R.id.restoreBackup -> confirmRestore()
             R.id.alignment -> showAlignmentMenu(view)
             R.id.statusBar -> toggleStatusBar()
             R.id.dateTime -> showDateTimeMenu(view)
@@ -124,25 +113,7 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
             R.id.swipeLeftApp -> showAppListIfEnabled(Constants.FLAG_SET_SWIPE_LEFT_APP)
             R.id.swipeRightApp -> showAppListIfEnabled(Constants.FLAG_SET_SWIPE_RIGHT_APP)
 
-            R.id.aboutOlauncher -> {
-                prefs.aboutClicked = true
-                requireContext().openUrl(Constants.URL_ABOUT_OLAUNCHER)
-            }
-
-            R.id.share -> requireActivity().shareApp()
-            R.id.rate -> {
-                prefs.rateClicked = true
-                requireActivity().rateApp()
-            }
-
-            R.id.twitter -> requireContext().openUrl(Constants.URL_TWITTER_TANUJ)
-            R.id.github -> requireContext().openUrl(Constants.URL_OLAUNCHER_GITHUB)
-            R.id.privacy -> requireContext().openUrl(Constants.URL_OLAUNCHER_PRIVACY)
-            R.id.footer -> {
-                requireContext().openUrl(
-                    if (showPentastic) Constants.URL_PENTASTIC else Constants.URL_NTS
-                )
-            }
+            R.id.github -> requireContext().openUrl(Constants.URL_GITHUB)
         }
     }
 
@@ -154,17 +125,9 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
                 requireContext().showToast(getString(R.string.alignment_changed))
             }
 
-            R.id.dailyWallpaper -> removeWallpaper()
             R.id.appThemeText -> showAppThemeMenu(view, showSystem = true)
             R.id.swipeLeftApp -> toggleSwipeLeft()
             R.id.swipeRightApp -> toggleSwipeRight()
-            R.id.toggleLock -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                // Turning the service off needs no disclosure, turning it on does
-                if (isAccessServiceEnabled(requireContext()))
-                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                else
-                    showAccessibilityDialog()
-            }
         }
         return true
     }
@@ -173,16 +136,9 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         binding.olauncherHiddenApps.setOnClickListener(this)
         binding.appInfo.setOnClickListener(this)
         binding.setLauncher.setOnClickListener(this)
-        binding.aboutOlauncher.setOnClickListener(this)
-        binding.moreFeatures.setOnClickListener(this)
         binding.autoShowKeyboard.setOnClickListener(this)
-        binding.toggleLock.setOnClickListener(this)
-        // Home button for recents feature disabled
-        // binding.homeButtonRecents.setOnClickListener(this)
         binding.homeAppsNum.setOnClickListener(this)
         binding.screenTimeOnOff.setOnClickListener(this)
-        binding.dailyWallpaperUrl.setOnClickListener(this)
-        binding.dailyWallpaper.setOnClickListener(this)
         binding.alignment.setOnClickListener(this)
         binding.statusBar.setOnClickListener(this)
         binding.dateTime.setOnClickListener(this)
@@ -192,19 +148,19 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         binding.textSizeValue.setOnClickListener(this)
         binding.boldFont.setOnClickListener(this)
 
-        binding.share.setOnClickListener(this)
-        binding.rate.setOnClickListener(this)
-        binding.twitter.setOnClickListener(this)
+        binding.weatherPlace.setOnClickListener(this)
+        binding.hidePausedWorkApps.setOnClickListener(this)
+        binding.searchContacts.setOnClickListener(this)
+        binding.showAzIndex.setOnClickListener(this)
+        binding.addShortcut.setOnClickListener(this)
+        binding.createBackup.setOnClickListener(this)
+        binding.restoreBackup.setOnClickListener(this)
         binding.github.setOnClickListener(this)
-        binding.privacy.setOnClickListener(this)
-        binding.footer.setOnClickListener(this)
 
-        binding.dailyWallpaper.setOnLongClickListener(this)
         binding.alignment.setOnLongClickListener(this)
         binding.appThemeText.setOnLongClickListener(this)
         binding.swipeLeftApp.setOnLongClickListener(this)
         binding.swipeRightApp.setOnLongClickListener(this)
-        binding.toggleLock.setOnLongClickListener(this)
     }
 
     private fun initObservers() {
@@ -215,7 +171,6 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         viewModel.isOlauncherDefault.observe(viewLifecycleOwner) {
             if (it) {
                 binding.setLauncher.text = getString(R.string.change_default_launcher)
-                prefs.toShowHintCounter += 1
             }
         }
         viewModel.homeAppAlignment.observe(viewLifecycleOwner) {
@@ -224,6 +179,12 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         viewModel.updateSwipeApps.observe(viewLifecycleOwner) {
             populateSwipeApps()
         }
+        viewModel.settingsChanged.observe(viewLifecycleOwner) {
+            populateNewSettings()
+        }
+        viewModel.weatherPlaces.observe(viewLifecycleOwner) {
+            showWeatherPlaces(it)
+        }
     }
 
     // Popup menus
@@ -231,7 +192,7 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
     private fun showHomeAppsNumMenu(anchor: View) {
         anchor.showPopupMenu(
             configure = { menu ->
-                for (num in 0..8) menu.add(Menu.NONE, num, num, num.toString())
+                for (num in 0..Constants.MAX_HOME_APPS) menu.add(Menu.NONE, num, num, num.toString())
             }
         ) { item -> updateHomeAppsNum(item.itemId) }
     }
@@ -300,22 +261,101 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         showDialog(dialog)
     }
 
-    // Play policy: prominent disclosure and an explicit Accept before sending the user to
-    // accessibility settings. Not now, the close icon, back or tapping outside never count as consent.
-    private fun showAccessibilityDialog() {
+    private fun showWeatherDialog() {
+        var input: EditText? = null
+        val hasPlace = prefs.weatherPlace.isNotEmpty()
         showDialog(
             requireContext().createDialog(
-                title = R.string.accessibility_permission,
-                action = R.string.accept,
-                message = R.string.accessibility_disclosure,
-                neutral = R.string.not_now,
-                onAction = { openAccessibilityService() },
+                title = R.string.weather,
+                action = R.string.search,
+                message = R.string.weather_place_message,
+                neutral = if (hasPlace) R.string.turn_off else 0,
+                onNeutral = {
+                    viewModel.setWeatherPlace(null)
+                    populateNewSettings()
+                },
+                onAction = {
+                    val name = input?.text?.toString()?.trim().orEmpty()
+                    if (name.isNotEmpty()) viewModel.findWeatherPlaces(name)
+                },
             ) { container ->
-                DialogNotWorkingBinding.inflate(layoutInflater, container, false).root.apply {
-                    setOnClickListener { requireContext().openUrl(Constants.URL_DOUBLE_TAP) }
-                }
+                DialogWeatherPlaceBinding.inflate(layoutInflater, container, false).also {
+                    input = it.placeInput
+                    it.placeInput.setText(prefs.weatherPlace)
+                    it.placeInput.selectAll()
+                }.root
             }
         )
+        input?.showKeyboard()
+    }
+
+    private fun showWeatherPlaces(places: List<WeatherPlace>?) {
+        if (places == null) {
+            requireContext().showToast(R.string.weather_search_failed)
+            return
+        }
+        if (places.isEmpty()) {
+            requireContext().showToast(R.string.weather_place_not_found)
+            return
+        }
+        binding.weatherPlace.showPopupMenu(
+            configure = { menu ->
+                places.forEachIndexed { index, place ->
+                    val title = if (place.region.isEmpty()) place.name else "${place.name} (${place.region})"
+                    menu.add(Menu.NONE, index, index, title)
+                }
+            }
+        ) { item ->
+            viewModel.setWeatherPlace(places[item.itemId])
+            populateNewSettings()
+        }
+    }
+
+    // Shortcuts that need setting up first, e.g. a Drive scan into a chosen folder
+    private fun showShortcutMenu(anchor: View) {
+        val shortcuts = getConfigurableShortcuts(requireContext())
+        if (shortcuts.isEmpty()) {
+            requireContext().showToast(
+                if (viewModel.isOlauncherDefault.value == true) R.string.no_shortcuts_found
+                else R.string.set_as_default_launcher_first
+            )
+            return
+        }
+        anchor.showPopupMenu(
+            configure = { menu ->
+                shortcuts.forEachIndexed { index, shortcut -> menu.add(Menu.NONE, index, index, shortcut.label) }
+            }
+        ) { item -> viewModel.addShortcut.value = shortcuts[item.itemId] }
+    }
+
+    private fun toggleSearchContacts() {
+        if (!prefs.searchContacts && !requireContext().hasContactsPermission()) {
+            viewModel.requestContactsPermission.call()
+            return
+        }
+        prefs.searchContacts = !prefs.searchContacts
+        populateNewSettings()
+    }
+
+    private fun confirmRestore() {
+        showDialog(
+            requireContext().createDialog(
+                title = R.string.restore_backup,
+                action = R.string.restore_choose_file,
+                message = R.string.restore_message,
+                onAction = { viewModel.restoreBackup.call() },
+            )
+        )
+    }
+
+    private fun populateNewSettings() {
+        binding.weatherPlace.text = prefs.weatherPlace.ifEmpty { getString(R.string.off) }
+        binding.hidePausedWorkApps.setText(if (prefs.hidePausedWorkApps) R.string.on else R.string.off)
+        binding.hidePausedWorkAppsLayout.isVisible = viewModel.workProfile != null
+        binding.searchContacts.setText(
+            if (prefs.searchContacts && requireContext().hasContactsPermission()) R.string.on else R.string.off
+        )
+        binding.showAzIndex.setText(if (prefs.showAzIndex) R.string.on else R.string.off)
     }
 
     private fun toggleSwipeLeft() {
@@ -383,87 +423,6 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         )
     }
 
-    private fun checkAdminPermission() {
-        val isAdmin: Boolean = deviceManager.isAdminActive(componentName)
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P)
-            prefs.lockModeOn = isAdmin
-    }
-
-    private fun openAccessibilityService() {
-        // prefs.lockModeOn = true
-        populateLockSettings()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-    }
-
-    private fun toggleLockMode() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            if (!prefs.lockModeOn && !isAccessServiceEnabled(requireContext())) {
-                showAccessibilityDialog()
-                return
-            }
-            prefs.lockModeOn = !prefs.lockModeOn
-        } else {
-            val isAdmin: Boolean = deviceManager.isAdminActive(componentName)
-            if (isAdmin) {
-                removeActiveAdmin("Admin permission removed.")
-                prefs.lockModeOn = false
-            } else {
-                val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
-                intent.putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, componentName)
-                intent.putExtra(
-                    DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                    getString(R.string.admin_permission_message)
-                )
-                requireActivity().startActivityForResult(intent, Constants.REQUEST_CODE_ENABLE_ADMIN)
-            }
-        }
-        populateLockSettings()
-    }
-
-    private fun removeActiveAdmin(toastMessage: String? = null) {
-        try {
-            deviceManager.removeActiveAdmin(componentName) // for backward compatibility
-            requireContext().showToast(toastMessage)
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
-    }
-
-    private fun removeWallpaper() {
-        if (requireContext().isEinkDisplay()) {
-            prefs.appTheme = AppCompatDelegate.MODE_NIGHT_NO
-            setPlainWallpaper(requireContext(), android.R.color.white)
-        } else {
-            prefs.appTheme = AppCompatDelegate.MODE_NIGHT_YES
-            setPlainWallpaper(requireContext(), android.R.color.black)
-        }
-        if (!prefs.dailyWallpaper) return
-        prefs.dailyWallpaper = false
-        populateWallpaperText()
-        viewModel.cancelWallpaperWorker()
-    }
-
-    private fun toggleDailyWallpaperUpdate() {
-        if (prefs.dailyWallpaper.not() && prefs.appTheme == AppCompatDelegate.MODE_NIGHT_YES && viewModel.isOlauncherDefault.value == false) {
-            requireContext().showToast(R.string.set_as_default_launcher_first)
-            return
-        }
-        prefs.dailyWallpaper = !prefs.dailyWallpaper
-        populateWallpaperText()
-        if (prefs.dailyWallpaper) {
-            viewModel.setWallpaperWorker()
-            showWallpaperToasts()
-        } else viewModel.cancelWallpaperWorker()
-    }
-
-    private fun showWallpaperToasts() {
-        if (isOlauncherDefault(requireContext()))
-            requireContext().showToast(getString(R.string.your_wallpaper_will_update_shortly))
-        else
-            requireContext().showToast(getString(R.string.olauncher_is_not_default_launcher), Toast.LENGTH_LONG)
-    }
-
     private fun updateHomeAppsNum(num: Int) {
         binding.homeAppsNum.text = num.toString()
         prefs.homeAppsNum = num
@@ -513,8 +472,7 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
 
     private fun updateTheme(appTheme: Int) {
         if (AppCompatDelegate.getDefaultNightMode() == appTheme) return
-        if (prefs.dailyWallpaper) applyTheme(appTheme)
-        else showThemeWallpaperDialog(appTheme)
+        showThemeWallpaperDialog(appTheme)
     }
 
     private fun applyTheme(appTheme: Int) {
@@ -523,7 +481,7 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         setAppTheme(appTheme)
     }
 
-    // Daily wallpaper off: keep the user's own wallpaper, or switch to a plain one matching the theme.
+    // Keep the user's own wallpaper, or switch to a plain one matching the theme.
     // Closing the dialog (X or back) cancels the theme change.
     private fun showThemeWallpaperDialog(appTheme: Int) {
         val dark = when (appTheme) {
@@ -550,23 +508,7 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
 
     private fun setAppTheme(theme: Int) {
         if (AppCompatDelegate.getDefaultNightMode() == theme) return
-        if (prefs.dailyWallpaper) {
-            setPlainWallpaper(theme)
-            viewModel.setWallpaperWorker()
-        }
         requireActivity().recreate()
-    }
-
-    private fun setPlainWallpaper(appTheme: Int) {
-        when (appTheme) {
-            AppCompatDelegate.MODE_NIGHT_YES -> setPlainWallpaper(requireContext(), android.R.color.black)
-            AppCompatDelegate.MODE_NIGHT_NO -> setPlainWallpaper(requireContext(), android.R.color.white)
-            else -> {
-                if (requireContext().isDarkThemeOn())
-                    setPlainWallpaper(requireContext(), android.R.color.black)
-                else setPlainWallpaper(requireContext(), android.R.color.white)
-            }
-        }
     }
 
     private fun populateAppThemeText(appTheme: Int = prefs.appTheme) {
@@ -603,11 +545,6 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         else binding.autoShowKeyboard.text = getString(R.string.off)
     }
 
-    private fun populateWallpaperText() {
-        if (prefs.dailyWallpaper) binding.dailyWallpaper.text = getString(R.string.on)
-        else binding.dailyWallpaper.text = getString(R.string.off)
-    }
-
     private fun updateHomeBottomAlignment() {
         if (viewModel.isOlauncherDefault.value != true) {
             requireContext().showToast(getString(R.string.please_set_olauncher_as_default_first), Toast.LENGTH_LONG)
@@ -623,37 +560,6 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
             Gravity.START -> binding.alignment.text = getString(R.string.left)
             Gravity.CENTER -> binding.alignment.text = getString(R.string.center)
             Gravity.END -> binding.alignment.text = getString(R.string.right)
-        }
-    }
-
-    // Home button for recents feature disabled
-    // private fun toggleHomeButtonRecents() {
-    //     if (!prefs.homeButtonShowRecents && !isAccessServiceEnabled(requireContext())) {
-    //         showAccessibilityDialog()
-    //         return
-    //     }
-    //     prefs.homeButtonShowRecents = !prefs.homeButtonShowRecents
-    //     populateHomeButtonRecents()
-    // }
-
-    // private fun populateHomeButtonRecents() {
-    //     binding.homeButtonRecents.text = getString(
-    //         if (prefs.homeButtonShowRecents && isAccessServiceEnabled(requireContext())) R.string.on
-    //         else R.string.off
-    //     )
-    // }
-
-    private fun populateLockSettings() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            binding.toggleLock.text = getString(
-                if (prefs.lockModeOn && isAccessServiceEnabled(requireContext())) R.string.on
-                else R.string.off
-            )
-        } else {
-            binding.toggleLock.text = getString(
-                if (prefs.lockModeOn) R.string.on
-                else R.string.off
-            )
         }
     }
 
@@ -688,21 +594,6 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         )
     }
 
-    private fun populateActionHints() {
-        if (prefs.aboutClicked.not())
-            binding.aboutOlauncher.setCompoundDrawablesWithIntrinsicBounds(0, 0, R.drawable.ic_info, 0)
-        if (viewModel.isOlauncherDefault.value != true) return
-        if (prefs.rateClicked.not() && prefs.toShowHintCounter > Constants.HINT_RATE_US && prefs.toShowHintCounter < Constants.HINT_RATE_US + 100)
-            binding.rate.setCompoundDrawablesWithIntrinsicBounds(0, android.R.drawable.arrow_down_float, 0, 0)
-    }
-
-    private fun populateProMessage() {
-        if (prefs.proMessageShown.not() && prefs.userState == Constants.UserState.SHARE) {
-            prefs.proMessageShown = true
-            viewModel.showDialog.postValue(Constants.Dialog.PRO_MESSAGE)
-        }
-    }
-
     override fun onDestroyView() {
         // Dismissing the text size dialog applies any pending scale via its dismiss listener
         dialog?.dismiss()
@@ -710,10 +601,5 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         applyTextSizeScale()
         super.onDestroyView()
         _binding = null
-    }
-
-    override fun onDestroy() {
-        viewModel.checkForMessages.call()
-        super.onDestroy()
     }
 }

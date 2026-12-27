@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.appcompat.widget.AppCompatEditText xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/placeInput"
+    style="@style/TextSmall"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginEnd="8dp"
+    android:layout_marginBottom="12dp"
+    android:hint="@string/weather_place_hint"
+    android:imeOptions="actionDone"
+    android:inputType="textCapWords"
+    android:maxLines="1" />

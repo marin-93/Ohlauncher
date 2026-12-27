@@ -41,8 +41,26 @@ sealed class AppModel : Comparable<AppModel> {
         override val isNew: Boolean = false
     }
 
+    data class Contact(
+        override val appLabel: String,
+        val contactId: Long,
+        val lookupKey: String,
+        val numbers: List<ContactNumber>,
+        val chats: List<WhatsAppChat>,
+        override val user: UserHandle = android.os.Process.myUserHandle(),
+    ) : AppModel() {
+        override val key: CollationKey? = null
+        override val appPackage: String = ""
+        override val isNew: Boolean = false
+    }
+
     override fun compareTo(other: AppModel): Int = when {
         key != null && other.key != null -> key!!.compareTo(other.key)
         else -> appLabel.compareTo(other.appLabel, true)
     }
 }
+
+/** [label] is for choosing between several numbers, e.g. "Mobil: 079 123 45 67". */
+data class ContactNumber(val number: String, val label: String)
+
+data class WhatsAppChat(val dataId: Long, val label: String)

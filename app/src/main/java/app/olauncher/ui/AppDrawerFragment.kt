@@ -1,6 +1,7 @@
 package app.olauncher.ui
 
 import android.content.Context
+import android.content.pm.ShortcutInfo
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
@@ -13,6 +14,7 @@ import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.InputMethodManager
 import android.widget.TextView
 import androidx.appcompat.widget.SearchView
+import androidx.core.view.isVisible
 import androidx.fragment.app.activityViewModels
 import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -30,10 +32,10 @@ import app.olauncher.helper.isEinkDisplay
 import app.olauncher.helper.isSystemAnimationsDisabled
 import app.olauncher.helper.isSystemApp
 import app.olauncher.helper.openAppInfo
-import app.olauncher.helper.openSearch
-import app.olauncher.helper.openUrl
+import app.olauncher.helper.pinAppShortcut
 import app.olauncher.helper.showKeyboard
 import app.olauncher.helper.showToast
+import app.olauncher.helper.startAppShortcut
 import app.olauncher.helper.uninstall
 
 class AppDrawerFragment : BaseFragment() {
@@ -50,6 +52,10 @@ class AppDrawerFragment : BaseFragment() {
     private var currentPrivateSpaceApps: List<AppModel>? = null
     private var currentPrivateSpaceLocked: Boolean = true
     private var currentPrivateSpaceAvailable: Boolean = false
+
+    // The list always opens with the personal apps
+    private var showWorkApps = false
+    private var letterPositions: Map<String, Int> = emptyMap()
 
     private val viewModel: MainViewModel by activityViewModels()
     private var _binding: FragmentAppDrawerBinding? = null
@@ -82,8 +88,8 @@ class AppDrawerFragment : BaseFragment() {
     private fun initViews() {
         if (flag == Constants.FLAG_HIDDEN_APPS)
             binding.search.queryHint = getString(R.string.hidden_apps)
-        else if (flag in Constants.FLAG_SET_HOME_APP_1..Constants.FLAG_SET_CALENDAR_APP)
-            binding.search.queryHint = "Please select an app"
+        else if (flag in Constants.FLAG_SET_HOME_APP_1..Constants.FLAG_SET_WEATHER_APP)
+            binding.search.queryHint = getString(R.string.select_app)
         try {
             searchTextView = binding.search.findViewById(R.id.search_src_text)
             searchTextView?.gravity = prefs.appLabelAlignment
@@ -95,12 +101,7 @@ class AppDrawerFragment : BaseFragment() {
     private fun initSearch() {
         binding.search.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
             override fun onQueryTextSubmit(query: String?): Boolean {
-                if (query?.startsWith("!") == true)
-                    requireContext().openUrl(Constants.URL_DUCK_SEARCH + query.replace(" ", "%20"))
-                else if (adapter.itemCount == 0)
-                    requireContext().openSearch(query?.trim())
-                else
-                    adapter.launchFirstInList()
+                adapter.launchFirstInList()
                 return true
             }
 
@@ -108,6 +109,7 @@ class AppDrawerFragment : BaseFragment() {
                 try {
                     adapter.allowAutoLaunch = !isSearchComposing()
                     adapter.filter.filter(newText)
+                    updateAzIndex()
                     binding.appRename.visibility =
                         if (canRename && newText.isNotBlank()) View.VISIBLE else View.GONE
                     return true
@@ -167,7 +169,7 @@ class AppDrawerFragment : BaseFragment() {
             },
             appDeleteListener = { appModel ->
                 when (appModel) {
-                    is AppModel.PrivateSpaceHeader -> {}
+                    is AppModel.PrivateSpaceHeader, is AppModel.Contact -> {}
                     is AppModel.PinnedShortcut ->
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1) {
                             requireContext().deletePinnedShortcut(
@@ -233,7 +235,16 @@ class AppDrawerFragment : BaseFragment() {
             privateSpaceSettingsListener = {
                 viewModel.openPrivateSpaceSettings()
                 findNavController().popBackStack(R.id.mainFragment, false)
-            }
+            },
+            shortcutClickListener = { shortcutClicked(it) },
+            shortcutPinListener = {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1) {
+                    val pinned = pinAppShortcut(requireContext(), it)
+                    requireContext().showToast(if (pinned) R.string.shortcut_pinned else R.string.shortcut_pin_failed)
+                    viewModel.getAppList()
+                }
+            },
+            contactOpenedListener = { closeDrawer() },
         )
 
         linearLayoutManager = object : LinearLayoutManager(requireContext()) {
@@ -245,7 +256,7 @@ class AppDrawerFragment : BaseFragment() {
                 val scrollRange = super.scrollVerticallyBy(dx, recycler, state)
                 val overScroll = dx - scrollRange
                 if (overScroll < -10 && binding.recyclerView.scrollState == RecyclerView.SCROLL_STATE_DRAGGING)
-                    checkMessageAndExit()
+                    closeDrawer()
                 return scrollRange
             }
         }
@@ -259,6 +270,31 @@ class AppDrawerFragment : BaseFragment() {
         else if (requireContext().isSystemAnimationsDisabled().not())
             binding.recyclerView.layoutAnimation =
                 AnimationUtils.loadLayoutAnimation(requireContext(), R.anim.layout_anim_from_bottom)
+    }
+
+    private fun shortcutClicked(shortcut: ShortcutInfo) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N_MR1) return
+        if (flag == Constants.FLAG_LAUNCH_APP) {
+            if (startAppShortcut(requireContext(), shortcut)) findNavController().popBackStack(R.id.mainFragment, false)
+            else requireContext().showToast(R.string.unable_to_open_shortcut)
+            return
+        }
+        // Choosing for the home screen or a swipe, which takes pinned shortcuts only
+        if (!pinAppShortcut(requireContext(), shortcut)) {
+            requireContext().showToast(R.string.shortcut_pin_failed)
+            return
+        }
+        viewModel.selectedApp(
+            AppModel.PinnedShortcut(
+                appLabel = (shortcut.shortLabel ?: shortcut.longLabel ?: "").toString(),
+                key = null,
+                appPackage = shortcut.`package`,
+                shortcutId = shortcut.id,
+                user = shortcut.userHandle,
+            ),
+            flag
+        )
+        closeDrawer()
     }
 
     private fun initObservers() {
@@ -275,7 +311,17 @@ class AppDrawerFragment : BaseFragment() {
                 currentAppList = it
                 updateCombinedAppList()
             }
+            viewModel.workProfilePaused.observe(viewLifecycleOwner) {
+                updateCombinedAppList()
+                // The apps are the same, only dimmed or not, so the list wouldn't notice by itself
+                adapter.notifyDataSetChanged()
+            }
             if (flag == Constants.FLAG_LAUNCH_APP) {
+                viewModel.contacts.observe(viewLifecycleOwner) {
+                    adapter.contacts = it
+                    if (!binding.search.query.isNullOrBlank()) adapter.filter.filter(binding.search.query)
+                }
+                viewModel.loadContacts()
                 viewModel.privateSpaceAvailable.observe(viewLifecycleOwner) {
                     currentPrivateSpaceAvailable = it
                     updateCombinedAppList()
@@ -294,9 +340,17 @@ class AppDrawerFragment : BaseFragment() {
 
     private fun updateCombinedAppList() {
         val apps = currentAppList ?: return
-        val combined = apps.toMutableList()
+        val workProfile = viewModel.workProfile
+        val hasWorkApps = workProfile != null && apps.any { it.user == workProfile }
+        if (!hasWorkApps) showWorkApps = false
 
-        if (flag == Constants.FLAG_LAUNCH_APP && currentPrivateSpaceAvailable) {
+        val (workApps, personalApps) = apps.partition { hasWorkApps && it.user == workProfile }
+        val combined = (if (showWorkApps) workApps else personalApps).toMutableList()
+        adapter.otherListApps = if (showWorkApps) personalApps else workApps
+        adapter.listUser = if (showWorkApps && workProfile != null) workProfile else Process.myUserHandle()
+        adapter.isListPaused = showWorkApps && viewModel.workProfilePaused.value == true
+
+        if (flag == Constants.FLAG_LAUNCH_APP && currentPrivateSpaceAvailable && !showWorkApps) {
             combined.add(AppModel.PrivateSpaceHeader(isLocked = currentPrivateSpaceLocked))
             if (!currentPrivateSpaceLocked) {
                 currentPrivateSpaceApps?.let { combined.addAll(it) }
@@ -305,9 +359,44 @@ class AppDrawerFragment : BaseFragment() {
 
         adapter.setAppList(combined)
         adapter.filter.filter(binding.search.query)
+        updateProfileBar(hasWorkApps)
+        updateAzIndex()
+    }
+
+    private fun updateProfileBar(hasWorkApps: Boolean) = with(binding) {
+        profileBar.isVisible = hasWorkApps
+        profilePersonal.alpha = if (showWorkApps) 0.5f else 1f
+        profileWork.alpha = if (showWorkApps) 1f else 0.5f
+        val paused = viewModel.workProfilePaused.value == true
+        profilePause.isVisible = showWorkApps && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+        profilePause.setText(if (paused) R.string.work_resume else R.string.work_pause)
+    }
+
+    private fun showProfile(work: Boolean) {
+        if (showWorkApps == work) return
+        showWorkApps = work
+        binding.search.setQuery("", false)
+        updateCombinedAppList()
+        binding.recyclerView.scrollToPosition(0)
+    }
+
+    // Only for the full list; a search result is short enough without it
+    private fun updateAzIndex() {
+        val show = prefs.showAzIndex && flag != Constants.FLAG_HIDDEN_APPS && binding.search.query.isNullOrBlank()
+        binding.azIndex.isVisible = show
+        if (!show) return
+        letterPositions = adapter.getLetterPositions()
+        binding.azIndex.setLetters(letterPositions.keys.toList())
     }
 
     private fun initClickListeners() {
+        binding.profilePersonal.setOnClickListener { showProfile(work = false) }
+        binding.profileWork.setOnClickListener { showProfile(work = true) }
+        binding.profilePause.setOnClickListener { viewModel.toggleWorkProfile() }
+        binding.azIndex.onLetterSelected = { letter ->
+            binding.search.hideKeyboard()
+            letterPositions[letter]?.let { linearLayoutManager.scrollToPositionWithOffset(it, 0) }
+        }
         binding.appRename.setOnClickListener {
             val name = binding.search.query.toString().trim()
             if (name.isEmpty()) {
@@ -316,16 +405,8 @@ class AppDrawerFragment : BaseFragment() {
                 return@setOnClickListener
             }
 
-            when (flag) {
-                Constants.FLAG_SET_HOME_APP_1 -> prefs.appName1 = name
-                Constants.FLAG_SET_HOME_APP_2 -> prefs.appName2 = name
-                Constants.FLAG_SET_HOME_APP_3 -> prefs.appName3 = name
-                Constants.FLAG_SET_HOME_APP_4 -> prefs.appName4 = name
-                Constants.FLAG_SET_HOME_APP_5 -> prefs.appName5 = name
-                Constants.FLAG_SET_HOME_APP_6 -> prefs.appName6 = name
-                Constants.FLAG_SET_HOME_APP_7 -> prefs.appName7 = name
-                Constants.FLAG_SET_HOME_APP_8 -> prefs.appName8 = name
-            }
+            if (flag in Constants.FLAG_SET_HOME_APP_1..Constants.FLAG_SET_HOME_APP_LAST)
+                prefs.setAppName(flag, name)
             closeDrawer()
         }
     }
@@ -355,12 +436,6 @@ class AppDrawerFragment : BaseFragment() {
                 }
             }
         }
-    }
-
-    private fun checkMessageAndExit() {
-        if (!closeDrawer()) return
-        if (flag == Constants.FLAG_LAUNCH_APP)
-            viewModel.checkForMessages.call()
     }
 
     // Pops only the drawer. A plain popBackStack() from a late overscroll frame could pop the

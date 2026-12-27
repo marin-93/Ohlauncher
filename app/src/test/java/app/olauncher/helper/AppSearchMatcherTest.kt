@@ -1,5 +1,6 @@
 package app.olauncher.helper
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -53,5 +54,29 @@ class AppSearchMatcherTest {
         // A query of only separator characters normalizes to an empty string,
         // which must not vacuously match every label via the fallback path.
         assertFalse(appLabelMatches("Camera", "---"))
+    }
+
+    @Test
+    fun `contacts match from the start of any word`() {
+        assertTrue(contactNameMatches("Anna Dubois", "ann"))
+        assertTrue(contactNameMatches("Anna Dubois", "dub"))
+        assertTrue(contactNameMatches("Anna Dubois", "anna d"))
+        assertTrue(contactNameMatches("Jörg Müller-Meier", "mei"))
+        assertTrue(contactNameMatches("Jörg Müller-Meier", "jorg mul"))
+        assertFalse(contactNameMatches("Anna Dubois", "bois"))
+    }
+
+    @Test
+    fun `contacts need at least two letters`() {
+        assertFalse(contactNameMatches("Anna Dubois", "a"))
+        assertFalse(contactNameMatches("Anna Dubois", " "))
+    }
+
+    @Test
+    fun `index letters ignore accents and collect everything else under #`() {
+        assertEquals("A", indexLetter("Ärzte"))
+        assertEquals("W", indexLetter("whatsApp"))
+        assertEquals("#", indexLetter("1Password"))
+        assertEquals("#", indexLetter(""))
     }
 }

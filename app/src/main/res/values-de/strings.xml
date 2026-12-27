@@ -3,7 +3,7 @@
     <string name="app">App</string>
     <string name="set_as_default_launcher">Als Standard-Launcher festlegen</string>
     <string name="set_as_default_launcher_u"><u>Als Standard-Launcher festlegen</u></string>
-    <string name="set_as_default_launcher_first">Legen Sie zuerst Olauncher als Standard fest</string>
+    <string name="set_as_default_launcher_first">Lege zuerst Ohlauncher als Standard fest</string>
     <string name="_0">0</string>
     <string name="_1">1</string>
     <string name="_2">2</string>
@@ -22,7 +22,7 @@
     <string name="long_press_to_enable">Zum Aktivieren lange drücken</string>
     <string name="no_hidden_apps">Keine versteckten Apps</string>
     <string name="hidden_apps">Versteckte Apps</string>
-    <string name="hidden_apps_message">Hinweis: Tippen Sie oben auf dieser Einstellungsseite auf „Olauncher“, um Ihre versteckten Apps zu finden.\n\nWeitere Einzelheiten finden Sie auf unserer Seite „Über“.</string>
+    <string name="hidden_apps_message">Tippe in den Einstellungen ganz oben auf «Ohlauncher», um deine ausgeblendeten Apps zu finden.</string>
     <string name="accessibility_permission">Berechtigung für Bedienungshilfen</string>
     <string name="accessibility_disclosure">Olauncher verwendet die Accessibility Service API nur für eine Funktion: „Zum Sperren zweimal tippen“. Damit kann Olauncher Ihren Bildschirm sperren, wenn Sie zweimal auf den Startbildschirm tippen.\n\nDer Dienst sieht nur Fingertipps innerhalb von Olauncher und nutzt sie nur, um Ihren Bildschirm zu sperren. Er sieht sich weder andere Apps an noch das, was Sie eingeben.\n\nEs werden keine Daten erfasst, gespeichert oder geteilt. Nichts verlässt Ihr Gerät.\n\nTippen Sie auf „Akzeptieren“ und aktivieren Sie dann Olauncher in den Bedienungshilfen-Einstellungen Ihres Geräts.</string>
     <string name="accept">Akzeptieren</string>
@@ -85,12 +85,10 @@
     <string name="system_default">System</string>
     <string name="dark">Dunkel</string>
     <string name="light">Hell</string>
-    <string name="welcome_to_olauncher_settings">Willkommen in den Einstellungen!
-        \n\nDenken Sie daran, wenn Sie Fragen haben, unsere Seite „Über“ hat die Antwort.</string>
+    <string name="welcome_to_olauncher_settings">Willkommen in den Einstellungen!\n\nTipp: Halte in der App-Liste eine App gedrückt, um sie auszublenden, umzubenennen oder ihre Verknüpfungen zu sehen. Hältst du eine Verknüpfung gedrückt, kommt sie in die Liste.</string>
     <string name="rate_us_message">Hallo, diese Nachricht wird Ihnen nicht mehr angezeigt.\n\nWenn Sie Olauncher nützlich finden, könnten Sie uns bitte eine 5-Sterne-Bewertung hinterlassen? Es würde uns sehr viel bedeuten. Danke!</string>
     <string name="share_message">Wir brauchen Ihre Hilfe! Wir glauben, dass jeder Olauncher und seine Vorteile kennen sollte, aber alleine schaffen wir das nicht.\n\nKönnten Sie Olauncher bitte mit Ihren Freunden, Ihrer Familie und Ihren Followern teilen? Vielen Dank für Ihre Unterstützung! ❤</string>
-    <string name="keyboard_message">Hallo, die Tastatur ist der schnellste Weg, Apps in Olauncher zu finden und zu starten. Können wir Sie bitten, die Funktion noch ein paar Tage eingeschaltet zu lassen und dann zu entscheiden?
-        \n\nDie Wahl liegt immer bei Ihnen.</string>
+    <string name="keyboard_message">Mit der Tastatur findest und startest du Apps am schnellsten. Am besten lässt du sie noch ein paar Tage an und entscheidest dann.</string>
     <string name="digital_wellbeing_message">Wenn Sie Zeitlimits für bestimmte Apps festlegen möchten, kann Ihnen die Digital Wellbeing-Funktion von Android dabei helfen.
         \n\nBitte suchen Sie in Ihren Telefoneinstellungen nach Digital Wellbeing und aktivieren Sie es.</string>
     <string name="app_usage_message">Um die Bildschirmzeit auf dem Startbildschirm anzuzeigen oder zu verbergen, erteilen Sie bitte die Erlaubnis für die App-Nutzung oder verweigern Sie sie.
@@ -110,7 +108,7 @@
     <string name="date_only">Nur Datum</string>
     <string name="bottom_on">Unten: Ein</string>
     <string name="bottom_off">Unten: Aus</string>
-    <string name="please_set_olauncher_as_default_first">Bitte legen Sie zunächst Olauncher als Ihren Standard-Launcher fest</string>
+    <string name="please_set_olauncher_as_default_first">Lege zuerst Ohlauncher als Standard-Launcher fest</string>
     <string name="affiliate">Affiliate</string>
     <string name="app_not_found">App nicht gefunden</string>
     <string name="unable_to_launch_app">App kann nicht gestartet werden</string>
@@ -145,4 +143,50 @@
     <string name="unable_to_open_shortcut">Verknüpfung kann nicht geöffnet werden</string>
     <string name="unable_to_open_app_info">App-Informationen können nicht geöffnet werden</string>
     <string name="bold_font">Fette Schrift</string>
+
+    <!-- Ohlauncher -->
+    <string name="select_app">App auswählen</string>
+    <string name="app_list">App-Liste</string>
+    <string name="profile_personal">Privat</string>
+    <string name="profile_work">Arbeit</string>
+    <string name="work_pause">Pausieren</string>
+    <string name="work_resume">Einschalten</string>
+    <string name="hide_paused_work_apps">Pausierte Arbeits-Apps ausblenden</string>
+    <string name="search_contacts">Kontakte in der Suche</string>
+    <string name="contacts_permission_denied">Ohne diese Berechtigung lassen sich Kontakte nicht durchsuchen. Du kannst sie in der App-Info erlauben.</string>
+    <string name="contact">Kontakt</string>
+    <string name="contact_call">Anrufen</string>
+    <string name="contact_sms">SMS</string>
+    <string name="show_az_index">A–Z-Leiste</string>
+    <string name="add_shortcut">Verknüpfung hinzufügen…</string>
+    <string name="no_shortcuts_found">Keine deiner Apps bietet solche Verknüpfungen an</string>
+    <string name="weather">Wetter</string>
+    <string name="search">Suchen</string>
+    <string name="turn_off">Ausschalten</string>
+    <string name="weather_place_hint">Ort oder Postleitzahl</string>
+    <string name="weather_place_message">Für welchen Ort soll das Wetter angezeigt werden?</string>
+    <string name="weather_place_not_found">Kein Ort gefunden</string>
+    <string name="weather_search_failed">Suche fehlgeschlagen. Bist du online?</string>
+    <string name="weather_clear">klar</string>
+    <string name="weather_mainly_clear">meist klar</string>
+    <string name="weather_partly_cloudy">teils bewölkt</string>
+    <string name="weather_overcast">bedeckt</string>
+    <string name="weather_fog">Nebel</string>
+    <string name="weather_drizzle">Nieselregen</string>
+    <string name="weather_freezing_rain">Eisregen</string>
+    <string name="weather_rain">Regen</string>
+    <string name="weather_snow">Schnee</string>
+    <string name="weather_showers">Regenschauer</string>
+    <string name="weather_snow_showers">Schneeschauer</string>
+    <string name="weather_thunderstorm">Gewitter</string>
+    <string name="backup">Backup</string>
+    <string name="create_backup">Backup erstellen…</string>
+    <string name="restore_backup">Backup wiederherstellen</string>
+    <string name="restore_choose_file">Datei wählen</string>
+    <string name="restore_message">Alle aktuellen Einstellungen dieses Launchers werden durch die aus dem Backup ersetzt.</string>
+    <string name="backup_saved">Backup gespeichert</string>
+    <string name="backup_failed">Backup konnte nicht gespeichert werden</string>
+    <string name="backup_restored">Einstellungen wiederhergestellt</string>
+    <string name="backup_invalid">Diese Datei ist kein gültiges Backup</string>
+    <string name="credits">Basiert auf Olauncher (GPLv3)\nWetter: Open-Meteo.com, MeteoSchweiz (CC BY 4.0)\nQuellcode auf GitHub</string>
 </resources>

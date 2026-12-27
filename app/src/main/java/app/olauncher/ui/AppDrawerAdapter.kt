@@ -2,10 +2,14 @@ package app.olauncher.ui
 
 import android.content.Context
 import android.content.pm.LauncherApps
+import android.content.pm.ShortcutInfo
+import android.graphics.Rect
+import android.os.Build
 import android.os.UserHandle
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.LayoutInflater
+import android.view.Menu
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
@@ -19,11 +23,23 @@ import app.olauncher.R
 import app.olauncher.data.AppModel
 import app.olauncher.data.Constants
 import app.olauncher.databinding.AdapterAppDrawerBinding
+import app.olauncher.databinding.AdapterContactBinding
 import app.olauncher.databinding.AdapterPrivateSpaceHeaderBinding
+import app.olauncher.databinding.AdapterShortcutBinding
+import app.olauncher.helper.WHATSAPP_PACKAGE
 import app.olauncher.helper.appLabelMatches
+import app.olauncher.helper.contactNameMatches
+import app.olauncher.helper.dialNumber
+import app.olauncher.helper.getAppShortcuts
 import app.olauncher.helper.hideKeyboard
+import app.olauncher.helper.indexLetter
+import app.olauncher.helper.isPackageInstalled
 import app.olauncher.helper.isSystemApp
+import app.olauncher.helper.openContact
+import app.olauncher.helper.openWhatsAppChat
 import app.olauncher.helper.showKeyboard
+import app.olauncher.helper.showPopupMenu
+import app.olauncher.helper.writeSms
 
 class AppDrawerAdapter(
     private var flag: Int,
@@ -35,11 +51,17 @@ class AppDrawerAdapter(
     private val appRenameListener: (AppModel, String) -> Unit,
     private val privateSpaceToggleListener: () -> Unit = {},
     private val privateSpaceSettingsListener: () -> Unit = {},
+    private val shortcutClickListener: (ShortcutInfo) -> Unit = {},
+    private val shortcutPinListener: (ShortcutInfo) -> Unit = {},
+    private val contactOpenedListener: () -> Unit = {},
 ) : ListAdapter<AppModel, RecyclerView.ViewHolder>(DIFF_CALLBACK), Filterable {
 
     companion object {
         const val VIEW_TYPE_APP = 0
         const val VIEW_TYPE_PRIVATE_HEADER = 1
+        const val VIEW_TYPE_CONTACT = 2
+
+        private const val MAX_CONTACTS = 8
 
         val DIFF_CALLBACK = object : DiffUtil.ItemCallback<AppModel>() {
             override fun areItemsTheSame(oldItem: AppModel, newItem: AppModel): Boolean = when {
@@ -51,6 +73,9 @@ class AppDrawerAdapter(
 
                 oldItem is AppModel.PrivateSpaceHeader && newItem is AppModel.PrivateSpaceHeader -> true
 
+                oldItem is AppModel.Contact && newItem is AppModel.Contact ->
+                    oldItem.contactId == newItem.contactId
+
                 else -> false
             }
 
@@ -60,7 +85,6 @@ class AppDrawerAdapter(
     }
 
     private var autoLaunch = true
-    private var isBangSearch = false
     private var autoLaunchedQuery: String? = null
     var allowAutoLaunch = true
     private val appFilter = createAppFilter()
@@ -69,9 +93,23 @@ class AppDrawerAdapter(
     var appsList: MutableList<AppModel> = mutableListOf()
     var appFilteredList: MutableList<AppModel> = mutableListOf()
 
+    /** Apps of the list that isn't shown, searched only when the shown one has no match */
+    var otherListApps: List<AppModel> = emptyList()
+    var contacts: List<AppModel.Contact> = emptyList()
+
+    /** The profile whose list is shown; only apps from other profiles get the dot */
+    var listUser: UserHandle = myUserHandle
+
+    /** Paused work apps are shown dimmed */
+    var isListPaused = false
+
+    // The contact whose actions are shown
+    private var openContactId: Long? = null
+
     override fun getItemViewType(position: Int): Int {
         return when (appFilteredList.getOrNull(position)) {
             is AppModel.PrivateSpaceHeader -> VIEW_TYPE_PRIVATE_HEADER
+            is AppModel.Contact -> VIEW_TYPE_CONTACT
             else -> VIEW_TYPE_APP
         }
     }
@@ -80,6 +118,14 @@ class AppDrawerAdapter(
         return when (viewType) {
             VIEW_TYPE_PRIVATE_HEADER -> PrivateSpaceHeaderViewHolder(
                 AdapterPrivateSpaceHeaderBinding.inflate(
+                    LayoutInflater.from(parent.context),
+                    parent,
+                    false
+                )
+            )
+
+            VIEW_TYPE_CONTACT -> ContactViewHolder(
+                AdapterContactBinding.inflate(
                     LayoutInflater.from(parent.context),
                     parent,
                     false
@@ -109,16 +155,30 @@ class AppDrawerAdapter(
                     )
                 }
 
+                is ContactViewHolder -> {
+                    val contact = appModel as? AppModel.Contact ?: return
+                    holder.bind(
+                        appLabelGravity,
+                        contact,
+                        isOpen = contact.contactId == openContactId,
+                        clickListener = { toggleContact(contact) },
+                        openedListener = contactOpenedListener,
+                    )
+                }
+
                 is ViewHolder -> holder.bind(
                     flag,
                     appLabelGravity,
-                    myUserHandle,
+                    listUser,
+                    isListPaused && appModel.user == listUser,
                     appModel,
                     appClickListener,
                     appDeleteListener,
                     appInfoListener,
                     appHideListener,
-                    appRenameListener
+                    appRenameListener,
+                    shortcutClickListener,
+                    shortcutPinListener,
                 )
             }
         } catch (e: Exception) {
@@ -131,13 +191,18 @@ class AppDrawerAdapter(
     private fun createAppFilter(): Filter {
         return object : Filter() {
             override fun performFiltering(charSearch: CharSequence?): FilterResults {
-                isBangSearch = charSearch?.startsWith("!") ?: false
                 autoLaunch = allowAutoLaunch && (charSearch?.startsWith(" ")?.not() ?: true)
 
-                val appFilteredList = (if (charSearch.isNullOrBlank()) appsList
-                else appsList.filter { app ->
-                    app !is AppModel.PrivateSpaceHeader && appLabelMatches(app.appLabel, charSearch)
-                } as MutableList<AppModel>)
+                val appFilteredList = if (charSearch.isNullOrBlank()) appsList else {
+                    val matches = findApps(appsList, charSearch)
+                        .ifEmpty { findApps(otherListApps, charSearch) }
+                        .toMutableList()
+                    contacts.asSequence()
+                        .filter { contactNameMatches(it.appLabel, charSearch) }
+                        .take(MAX_CONTACTS)
+                        .toCollection(matches)
+                    matches
+                }
 
                 val filterResults = FilterResults()
                 filterResults.values = appFilteredList
@@ -157,6 +222,19 @@ class AppDrawerAdapter(
         }
     }
 
+    private fun findApps(apps: List<AppModel>, query: CharSequence): List<AppModel> = apps.filter { app ->
+        app !is AppModel.PrivateSpaceHeader && appLabelMatches(app.appLabel, query)
+    }
+
+    private fun toggleContact(contact: AppModel.Contact) {
+        val previous = openContactId
+        openContactId = if (previous == contact.contactId) null else contact.contactId
+        appFilteredList.forEachIndexed { index, item ->
+            if (item is AppModel.Contact && (item.contactId == previous || item.contactId == openContactId))
+                notifyItemChanged(index)
+        }
+    }
+
     private fun autoLaunch(query: String?) {
         // App list refreshes re-run the current query, so launch only once until it changes
         if (query == autoLaunchedQuery) return
@@ -164,7 +242,6 @@ class AppDrawerAdapter(
         try {
             if (itemCount == 1
                 && autoLaunch
-                && isBangSearch.not()
                 && flag == Constants.FLAG_LAUNCH_APP
                 && appFilteredList.isNotEmpty()
                 && appFilteredList[0] !is AppModel.PrivateSpaceHeader
@@ -198,7 +275,23 @@ class AppDrawerAdapter(
 
     fun launchFirstInList() {
         val first = appFilteredList.firstOrNull { it !is AppModel.PrivateSpaceHeader && it.appPackage.isNotEmpty() }
-        if (first != null) appClickListener(first)
+        if (first != null) {
+            appClickListener(first)
+            return
+        }
+        val contact = appFilteredList.firstOrNull { it is AppModel.Contact } as? AppModel.Contact ?: return
+        if (contact.contactId != openContactId) toggleContact(contact)
+    }
+
+    /** Letters of the full list with the position of their first app. Private Space apps aren't indexed. */
+    fun getLetterPositions(): Map<String, Int> {
+        val positions = LinkedHashMap<String, Int>()
+        for ((index, app) in appsList.withIndex()) {
+            if (app is AppModel.PrivateSpaceHeader) break
+            if (app.appPackage.isEmpty()) continue
+            positions.getOrPut(indexLetter(app.appLabel)) { index }
+        }
+        return positions
     }
 
     class PrivateSpaceHeaderViewHolder(private val binding: AdapterPrivateSpaceHeaderBinding) :
@@ -217,19 +310,88 @@ class AppDrawerAdapter(
         }
     }
 
+    class ContactViewHolder(private val binding: AdapterContactBinding) :
+        RecyclerView.ViewHolder(binding.root) {
+        fun bind(
+            appLabelGravity: Int,
+            contact: AppModel.Contact,
+            isOpen: Boolean,
+            clickListener: () -> Unit,
+            openedListener: () -> Unit,
+        ) = with(binding) {
+            val context = root.context
+            contactName.text = contact.appLabel
+            contactName.gravity = appLabelGravity
+            contactName.setOnClickListener { clickListener() }
+            contactActions.isVisible = isOpen
+
+            val hasNumber = contact.numbers.isNotEmpty()
+            contactCall.isVisible = hasNumber
+            contactSms.isVisible = hasNumber
+            contactWhatsApp.isVisible =
+                contact.chats.isNotEmpty() || (hasNumber && context.isPackageInstalled(WHATSAPP_PACKAGE))
+
+            contactCall.setOnClickListener { view ->
+                choose(view, contact.numbers, { it.label }) {
+                    context.dialNumber(it.number)
+                    openedListener()
+                }
+            }
+            contactSms.setOnClickListener { view ->
+                choose(view, contact.numbers, { it.label }) {
+                    context.writeSms(it.number)
+                    openedListener()
+                }
+            }
+            contactWhatsApp.setOnClickListener { view ->
+                if (contact.chats.isNotEmpty())
+                    choose(view, contact.chats, { it.label }) {
+                        context.openWhatsAppChat(it)
+                        openedListener()
+                    }
+                else
+                    choose(view, contact.numbers, { it.label }) {
+                        context.openWhatsAppChat(it.number)
+                        openedListener()
+                    }
+            }
+            contactInfo.setOnClickListener {
+                context.openContact(contact)
+                openedListener()
+            }
+        }
+
+        /** Asks which one only if there is more than one. */
+        private fun <T> choose(anchor: View, options: List<T>, label: (T) -> String, onChosen: (T) -> Unit) {
+            if (options.size == 1) {
+                onChosen(options.first())
+                return
+            }
+            anchor.showPopupMenu(
+                configure = { menu ->
+                    options.forEachIndexed { index, option -> menu.add(Menu.NONE, index, index, label(option)) }
+                }
+            ) { item -> onChosen(options[item.itemId]) }
+        }
+    }
+
     class ViewHolder(private val binding: AdapterAppDrawerBinding) :
         RecyclerView.ViewHolder(binding.root) {
         fun bind(
             flag: Int,
             appLabelGravity: Int,
-            myUserHandle: UserHandle,
+            listUser: UserHandle,
+            isPaused: Boolean,
             appModel: AppModel,
             clickListener: (AppModel) -> Unit,
             appDeleteListener: (AppModel) -> Unit,
             appInfoListener: (AppModel) -> Unit,
             appHideListener: (AppModel, Int) -> Unit,
             appRenameListener: (AppModel, String) -> Unit,
+            shortcutClickListener: (ShortcutInfo) -> Unit,
+            shortcutPinListener: (ShortcutInfo) -> Unit,
         ) = with(binding) {
+            shortcutsLayout.removeAllViews()
             appHideLayout.visibility = View.GONE
             renameLayout.visibility = View.GONE
             appTitle.visibility = View.VISIBLE
@@ -240,7 +402,8 @@ class AppDrawerAdapter(
                 if (appModel.isNew) append(" ✦")
             }
             appTitle.gravity = appLabelGravity
-            otherProfileIndicator.isVisible = appModel.user != myUserHandle
+            appTitle.alpha = if (isPaused) 0.5f else 1f
+            otherProfileIndicator.isVisible = appModel.user != listUser && appModel.appPackage.isNotEmpty()
 
             appTitle.setOnClickListener { clickListener(appModel) }
 
@@ -268,6 +431,8 @@ class AppDrawerAdapter(
                     appHideLayout.visibility = View.VISIBLE
                     // Only allow renaming non hidden apps
                     appRename.isVisible = flag != Constants.FLAG_HIDDEN_APPS
+                    if (appModel is AppModel.App && flag != Constants.FLAG_HIDDEN_APPS)
+                        showShortcuts(appModel, appLabelGravity, shortcutClickListener, shortcutPinListener)
                 }
                 true
             }
@@ -280,6 +445,7 @@ class AppDrawerAdapter(
                     etAppRename.setSelectAllOnFocus(true)
                     renameLayout.visibility = View.VISIBLE
                     appHideLayout.visibility = View.GONE
+                    shortcutsLayout.removeAllViews()
                     etAppRename.showKeyboard()
                     etAppRename.imeOptions = EditorInfo.IME_ACTION_DONE
                 }
@@ -332,6 +498,7 @@ class AppDrawerAdapter(
             appInfo.setOnClickListener { appInfoListener(appModel) }
             appDelete.setOnClickListener { appDeleteListener(appModel) }
             appMenuClose.setOnClickListener {
+                shortcutsLayout.removeAllViews()
                 appHideLayout.visibility = View.GONE
                 appTitle.visibility = View.VISIBLE
             }
@@ -340,6 +507,31 @@ class AppDrawerAdapter(
                 appTitle.visibility = View.VISIBLE
             }
             appHide.setOnClickListener { appHideListener(appModel, bindingAdapterPosition) }
+        }
+
+        private fun showShortcuts(
+            app: AppModel.App,
+            appLabelGravity: Int,
+            clickListener: (ShortcutInfo) -> Unit,
+            pinListener: (ShortcutInfo) -> Unit,
+        ) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N_MR1) return
+            val layout = binding.shortcutsLayout
+            layout.removeAllViews()
+            getAppShortcuts(layout.context, app.appPackage, app.user).forEach { shortcut ->
+                val label = shortcut.shortLabel ?: shortcut.longLabel ?: return@forEach
+                AdapterShortcutBinding.inflate(LayoutInflater.from(layout.context), layout, true).shortcutTitle.apply {
+                    text = label
+                    gravity = appLabelGravity
+                    setOnClickListener { clickListener(shortcut) }
+                    setOnLongClickListener {
+                        pinListener(shortcut)
+                        true
+                    }
+                }
+            }
+            // The last app in view opens its shortcuts below the edge of the screen
+            itemView.post { itemView.requestRectangleOnScreen(Rect(0, 0, itemView.width, itemView.height)) }
         }
 
         private fun getAppName(context: Context, appPackage: String, user: UserHandle): String {
