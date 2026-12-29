@@ -69,10 +69,10 @@ adb shell cmd alarm set-timezone America/Sao_Paulo; adb emu geo fix -43.17 -22.9
 adb shell cmd connectivity airplane-mode disable; sleep 3
 adb logcat -d > /tmp/l.txt; grep -A25 "FATAL EXCEPTION" /tmp/l.txt > out/crashes.txt; grep " W System.err" /tmp/l.txt | grep -v "	at " | tail -40 > out/errors.txt
 # midnight: a time zone in which the next full hour is the end of the day
-M=$((10#$(date -u +%M))); H=$((10#$(date -u +%H))); if [ $M -ge 35 ] && [ $M -le 58 ]; then
+M=$((10#$(date -u +%M))); H=$((10#$(date -u +%H))); if [ $M -ge 30 ] && [ $M -le 58 ]; then
 O=$(( (24-(H+1)%24)%24 )); [ $O -gt 14 ] && O=$((O-24)); if [ $O -ge 0 ]; then Z="Etc/GMT-$O"; else Z="Etc/GMT+$((-O))"; fi
 adb shell cmd alarm set-timezone $Z; home; adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 2; home; sleep 4; note "$Z $(adb shell date) before midnight: $(( $(total)/1000 )) s, shown $(text_of tvScreenTime)"
-adb shell input keyevent KEYCODE_WAKEUP; while [ $((10#$(date -u +%M))) -ge 35 ] && [ $((10#$(date -u +%M%S))) -lt 5900 ]; do sleep 5; done
+adb shell input keyevent KEYCODE_WAKEUP; while [ $((10#$(date -u +%M))) -ge 30 ] && [ $((10#$(date -u +%M%S))) -lt 5900 ]; do sleep 5; done
 adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 130; home; shot nach-mitternacht 3; note "$(adb shell date) app open from $(date -u +%M%S) minus 135 s: $(( $(total)/1000 )) s, shown $(text_of tvScreenTime)"; else note "no midnight at $H:$M"; fi
 adb logcat -d | grep -A25 "FATAL EXCEPTION" >> out/crashes.txt
 exit 0
