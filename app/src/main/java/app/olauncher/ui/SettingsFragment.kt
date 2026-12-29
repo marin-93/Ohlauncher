@@ -5,6 +5,7 @@ import android.content.res.Resources
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
+import android.text.format.DateUtils
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.Menu
@@ -29,8 +30,7 @@ import app.olauncher.databinding.FragmentSettingsBinding
 import app.olauncher.helper.appUsagePermissionGranted
 import app.olauncher.helper.createDialog
 import app.olauncher.helper.Place
-import app.olauncher.helper.SecondClock
-import app.olauncher.helper.chooseSecondClock
+import app.olauncher.helper.HomePlace
 import app.olauncher.helper.countryFlag
 import app.olauncher.helper.getColorFromAttr
 import app.olauncher.helper.hasCalendarPermission
@@ -46,7 +46,6 @@ import app.olauncher.helper.showKeyboard
 import app.olauncher.helper.showPopupMenu
 import app.olauncher.helper.showStatusBar
 import app.olauncher.helper.showToast
-import java.util.TimeZone
 
 class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListener {
 
@@ -74,6 +73,7 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         populateKeyboardText()
         populateScreenTimeOnOff()
         populateNewSettings()
+        populateAdvanced()
         populateAppThemeText()
         populateTextSize()
         populateBoldFont()
@@ -103,9 +103,19 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
             }
 
             R.id.searchContacts -> toggleSearchContacts()
-            R.id.showAzIndex -> {
-                prefs.showAzIndex = !prefs.showAzIndex
+            R.id.hideHomeApps -> {
+                prefs.hideHomeApps = !prefs.hideHomeApps
                 populateNewSettings()
+            }
+
+            R.id.advanced -> {
+                viewModel.showAdvancedSettings = !viewModel.showAdvancedSettings
+                populateAdvanced()
+            }
+
+            R.id.updateLocation -> {
+                binding.updateLocation.setText(R.string.location_searching)
+                viewModel.updateLocationNow()
             }
 
             R.id.addShortcut -> findNavController().navigate(
@@ -172,7 +182,9 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         binding.showNextEvent.setOnClickListener(this)
         binding.hidePausedWorkApps.setOnClickListener(this)
         binding.searchContacts.setOnClickListener(this)
-        binding.showAzIndex.setOnClickListener(this)
+        binding.hideHomeApps.setOnClickListener(this)
+        binding.advanced.setOnClickListener(this)
+        binding.updateLocation.setOnClickListener(this)
         binding.addShortcut.setOnClickListener(this)
         binding.showSideApps.setOnClickListener(this)
         binding.createBackup.setOnClickListener(this)
@@ -202,6 +214,10 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
             populateSwipeApps()
         }
         viewModel.settingsChanged.observe(viewLifecycleOwner) {
+            populateNewSettings()
+        }
+        viewModel.locationUpdated.observe(viewLifecycleOwner) { found ->
+            requireContext().showToast(if (found) R.string.location_found else R.string.location_not_found)
             populateNewSettings()
         }
         viewModel.placeSearch.observe(viewLifecycleOwner) {
@@ -288,7 +304,7 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         anchor.showPopupMenu(
             configure = { menu ->
                 for (slot in 1..2) {
-                    val clock = prefs.getSecondClock(slot)
+                    val clock = prefs.getHomePlace(slot)
                     val title = clock?.let { "${countryFlag(it.country)} ${it.name}".trim() }
                         ?: getString(R.string.second_clock_choose, slot)
                     menu.add(Menu.NONE, slot, slot, title)
@@ -301,7 +317,7 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
     private fun showPlaceDialog(clockSlot: Int?) {
         var input: EditText? = null
         val forClock = clockSlot != null
-        val current = if (clockSlot != null) prefs.getSecondClock(clockSlot)?.name.orEmpty() else prefs.weatherPlace
+        val current = if (clockSlot != null) prefs.getHomePlace(clockSlot)?.name.orEmpty() else prefs.weatherPlace
         val isOn = if (forClock) current.isNotEmpty() else prefs.isWeatherOn
         showDialog(
             requireContext().createDialog(
@@ -355,10 +371,12 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
 
     private fun setPlace(place: Place?, clockSlot: Int?) {
         if (clockSlot != null) {
-            prefs.setSecondClock(clockSlot, place?.let { SecondClock(it.name, it.timeZone, it.country) })
-            val shown = chooseSecondClock(prefs.secondClocks, System.currentTimeMillis(), TimeZone.getDefault())
-            if (place != null && shown == null)
-                requireContext().showToast(R.string.second_clock_same_time, Toast.LENGTH_LONG)
+            prefs.setHomePlace(
+                clockSlot,
+                place?.let { HomePlace(it.name, it.timeZone, it.country, it.latitude, it.longitude) }
+            )
+            if (place != null && prefs.homePlaces.size < 2)
+                requireContext().showToast(R.string.second_place_missing, Toast.LENGTH_LONG)
         } else viewModel.setWeatherPlace(place)
         populateNewSettings()
     }
@@ -393,13 +411,19 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         )
     }
 
+    private fun populateAdvanced() {
+        binding.advancedLayout.isVisible = viewModel.showAdvancedSettings
+        val arrow = if (viewModel.showAdvancedSettings) "▴" else "▾"
+        binding.advanced.text = getString(R.string.advanced, arrow)
+    }
+
     private fun populateNewSettings() {
         binding.weatherPlace.text = when {
             prefs.weatherAtLocation -> getString(R.string.weather_here)
             else -> prefs.weatherPlace.ifEmpty { getString(R.string.off) }
         }
         binding.showSideApps.setText(if (prefs.showSideApps) R.string.on else R.string.off)
-        binding.secondClockPlace.text = prefs.secondClocks
+        binding.secondClockPlace.text = prefs.homePlaces
             .joinToString("  ") { clock -> countryFlag(clock.country).ifEmpty { clock.name } }
             .ifEmpty { getString(R.string.off) }
         binding.showNextEvent.setText(
@@ -410,7 +434,11 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         binding.searchContacts.setText(
             if (prefs.searchContacts && requireContext().hasContactsPermission()) R.string.on else R.string.off
         )
-        binding.showAzIndex.setText(if (prefs.showAzIndex) R.string.on else R.string.off)
+        binding.hideHomeApps.setText(if (prefs.hideHomeApps) R.string.on else R.string.off)
+        binding.updateLocationLayout.isVisible = prefs.weatherAtLocation
+        binding.updateLocation.text = prefs.locationUpdated.takeIf { it > 0 }
+            ?.let { DateUtils.getRelativeTimeSpanString(it, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS) }
+            ?: getString(R.string.location_unknown)
     }
 
     private fun toggleSwipeLeft() {
@@ -626,12 +654,6 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         if (!prefs.swipeRightEnabled)
             binding.swipeRightApp.setTextColor(requireContext().getColorFromAttr(R.attr.primaryColorTrans50))
     }
-
-//    private fun populateDigitalWellbeing() {
-//        binding.digitalWellbeing.isVisible = requireContext().isPackageInstalled(Constants.DIGITAL_WELLBEING_PACKAGE_NAME).not()
-//                && requireContext().isPackageInstalled(Constants.DIGITAL_WELLBEING_SAMSUNG_PACKAGE_NAME).not()
-//                && prefs.hideDigitalWellbeing.not()
-//    }
 
     private fun showAppListIfEnabled(flag: Int) {
         if ((flag == Constants.FLAG_SET_SWIPE_LEFT_APP) and !prefs.swipeLeftEnabled) {

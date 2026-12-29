@@ -1,15 +1,12 @@
 package app.olauncher.helper
 
 import android.annotation.SuppressLint
+import android.app.SearchManager
 import android.app.WallpaperManager
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherApps
-import android.content.res.Configuration
-import android.content.res.Configuration.UI_MODE_NIGHT_YES
 import android.net.Uri
 import android.os.Build
 import android.os.UserHandle
@@ -80,7 +77,7 @@ suspend fun getAppsList(
                             .ifBlank { app.label.toString() }
                         val appModel = AppModel.App(
                             appLabel = appLabelShown,
-                            key = collator.getCollationKey(app.label.toString()),
+                            key = collator.getCollationKey(appLabelShown),
                             appPackage = app.applicationInfo.packageName,
                             activityClassName = app.componentName.className,
                             isNew = (System.currentTimeMillis() - app.firstInstallTime) < Constants.ONE_HOUR_IN_MILLIS,
@@ -117,7 +114,8 @@ suspend fun getAppsList(
                 appList.addAll(pinned)
             }
 
-            appList.sortWith(compareBy(collator) { it.appLabel })
+            // By their prepared keys, which is faster than comparing the names
+            appList.sort()
         } catch (e: Exception) {
             e.printStackTrace()
         }
@@ -346,6 +344,17 @@ fun openAlarmApp(context: Context) {
     }
 }
 
+/** The clock app's page with the world clocks. Clock apps based on Android's own one know this action. */
+fun openWorldClock(context: Context) {
+    val showClock = Intent(Constants.ACTION_SHOW_WORLD_CLOCK).setPackage(Constants.CLOCK_PACKAGE)
+    // Without the page at least the right app, and without Google's app any other one
+    val clockApp = context.packageManager.getLaunchIntentForPackage(Constants.CLOCK_PACKAGE)
+    for (intent in listOfNotNull(showClock, clockApp)) {
+        if (runCatching { context.startActivity(intent) }.isSuccess) return
+    }
+    openAlarmApp(context)
+}
+
 fun openCalendar(context: Context) {
     try {
         val calendarUri = CalendarContract.CONTENT_URI
@@ -383,23 +392,24 @@ fun isTablet(context: Context): Boolean {
     return false
 }
 
-fun Context.isDarkThemeOn(): Boolean {
-    return resources.configuration.uiMode and
-            Configuration.UI_MODE_NIGHT_MASK == UI_MODE_NIGHT_YES
-}
-
-fun Context.copyToClipboard(text: String) {
-    val clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    val clipData = ClipData.newPlainText(getString(R.string.app_name), text)
-    clipboardManager.setPrimaryClip(clipData)
-    showToast("")
-}
-
 fun Context.openUrl(url: String) {
     if (url.isEmpty()) return
     val intent = Intent(Intent.ACTION_VIEW)
     intent.data = Uri.parse(url)
     startActivity(intent)
+}
+
+/** In the Google app if there is one, otherwise in the browser. */
+fun Context.searchWithGoogle(query: String) {
+    try {
+        startActivity(
+            Intent(Intent.ACTION_WEB_SEARCH)
+                .setPackage(Constants.GOOGLE_APP_PACKAGE)
+                .putExtra(SearchManager.QUERY, query)
+        )
+    } catch (e: Exception) {
+        openUrl(Constants.URL_GOOGLE_SEARCH + Uri.encode(query))
+    }
 }
 
 fun Context.isSystemApp(packageName: String, user: UserHandle? = null): Boolean {

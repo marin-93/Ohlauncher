@@ -15,6 +15,7 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Process
 import android.provider.Settings
 import android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
 import androidx.activity.OnBackPressedCallback
@@ -32,6 +33,7 @@ import app.olauncher.data.Prefs
 import app.olauncher.databinding.ActivityMainBinding
 import app.olauncher.databinding.DialogLinkBinding
 import app.olauncher.helper.Backup
+import app.olauncher.helper.appUsagePermissionGranted
 import app.olauncher.helper.createDialog
 import app.olauncher.helper.getColorFromAttr
 import app.olauncher.helper.hasBeenMinutes
@@ -43,6 +45,7 @@ import app.olauncher.helper.OlDialog
 import app.olauncher.helper.isEinkDisplay
 import app.olauncher.helper.isSystemAnimationsDisabled
 import app.olauncher.helper.isTablet
+import app.olauncher.helper.openAppInfo
 import app.olauncher.helper.pinLink
 import app.olauncher.helper.resetLauncherViaFakeActivity
 import app.olauncher.helper.showKeyboard
@@ -64,7 +67,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private var timerJob: Job? = null
     private var isResumed = false
-    private var profileReceiver: BroadcastReceiver? = null
+    private var systemReceiver: BroadcastReceiver? = null
     private var launcherAppsCallback: LauncherApps.Callback? = null
     private var messageDialog: OlDialog? = null
 
@@ -81,7 +84,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private val locationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) viewModel.setWeatherAtLocation()
+        // The two places are good enough to know where the phone is most of the time
+        if (granted || prefs.homePlaces.isNotEmpty()) viewModel.setWeatherAtLocation()
         else showToast(R.string.location_permission_denied)
         viewModel.settingsChanged.value = Unit
     }
@@ -148,14 +152,18 @@ class MainActivity : AppCompatActivity() {
 
         window.addFlags(FLAG_LAYOUT_NO_LIMITS)
 
-        registerProfileReceiver()
+        registerSystemReceiver()
     }
 
-    private fun registerProfileReceiver() {
+    private fun registerSystemReceiver() {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action == Intent.ACTION_AIRPLANE_MODE_CHANGED) {
+                    if (!intent.getBooleanExtra("state", true)) viewModel.onFlightModeEnded()
+                    return
+                }
                 viewModel.isPrivateSpaceToggling = false
-                viewModel.reloadApps()
+                viewModel.onAppsChanged()
             }
         }
         val filter = IntentFilter().apply {
@@ -163,6 +171,7 @@ class MainActivity : AppCompatActivity() {
             addAction(Intent.ACTION_MANAGED_PROFILE_UNAVAILABLE)
             addAction(Intent.ACTION_MANAGED_PROFILE_ADDED)
             addAction(Intent.ACTION_MANAGED_PROFILE_REMOVED)
+            addAction(Intent.ACTION_AIRPLANE_MODE_CHANGED)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
                 addAction(Intent.ACTION_PROFILE_AVAILABLE)
                 addAction(Intent.ACTION_PROFILE_UNAVAILABLE)
@@ -173,11 +182,12 @@ class MainActivity : AppCompatActivity() {
             registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
         else
             registerReceiver(receiver, filter)
-        profileReceiver = receiver
+        systemReceiver = receiver
     }
 
     override fun onStart() {
         super.onStart()
+        viewModel.isVisible = true
         checkTheme()
     }
 
@@ -185,21 +195,21 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         isResumed = true
         viewModel.isPrivateSpaceToggling = false
-        viewModel.reloadIfProfilesChanged()
+        viewModel.refreshApps()
         viewModel.getAppList()
     }
 
     private fun registerShortcutCallback() {
         val launcherApps = getSystemService(LauncherApps::class.java)
         launcherAppsCallback = object : LauncherApps.Callback() {
-            override fun onPackageRemoved(packageName: String, user: android.os.UserHandle) = viewModel.reloadApps()
-            override fun onPackageAdded(packageName: String, user: android.os.UserHandle) = viewModel.reloadApps()
-            override fun onPackageChanged(packageName: String, user: android.os.UserHandle) = viewModel.reloadApps()
+            override fun onPackageRemoved(packageName: String, user: android.os.UserHandle) = viewModel.onAppsChanged()
+            override fun onPackageAdded(packageName: String, user: android.os.UserHandle) = viewModel.onAppsChanged()
+            override fun onPackageChanged(packageName: String, user: android.os.UserHandle) = viewModel.onAppsChanged()
             override fun onPackagesAvailable(
                 packageNames: Array<out String>,
                 user: android.os.UserHandle,
                 replacing: Boolean,
-            ) = viewModel.reloadApps()
+            ) = viewModel.onAppsChanged()
 
             override fun onPackagesUnavailable(
                 packageNames: Array<out String>,
@@ -207,7 +217,7 @@ class MainActivity : AppCompatActivity() {
                 replacing: Boolean,
             ) {
                 // While an app is being updated it is only gone for a moment
-                if (!replacing) viewModel.reloadApps()
+                if (!replacing) viewModel.onAppsChanged()
             }
 
             override fun onShortcutsChanged(
@@ -216,13 +226,14 @@ class MainActivity : AppCompatActivity() {
                 user: android.os.UserHandle,
             ) {
                 // Many apps update their shortcuts all the time, only pinned ones are in the list
-                if (shortcuts.any { it.isPinned } || viewModel.hasPinnedShortcuts(packageName)) viewModel.reloadApps()
+                if (shortcuts.any { it.isPinned } || viewModel.hasPinnedShortcuts(packageName)) viewModel.onAppsChanged()
             }
         }
         launcherApps.registerCallback(launcherAppsCallback!!)
     }
 
     override fun onStop() {
+        viewModel.isVisible = false
         isResumed = false
         backToHomeScreen()
         super.onStop()
@@ -293,11 +304,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
 
-                Constants.Dialog.DIGITAL_WELLBEING -> {
-                    showMessage(R.string.screen_time, R.string.app_usage_message, R.string.permission) {
-                        startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-                    }
-                }
+                Constants.Dialog.DIGITAL_WELLBEING -> showScreenTimeDialog()
             }
         }
     }
@@ -340,9 +347,28 @@ class MainActivity : AppCompatActivity() {
         // Permissions aren't part of a backup
         if (prefs.searchContacts && !hasContactsPermission()) prefs.searchContacts = false
         if (prefs.showNextEvent && !hasCalendarPermission()) prefs.showNextEvent = false
-        if (prefs.weatherAtLocation && !hasLocationPermission()) viewModel.setWeatherPlace(null)
+        if (prefs.weatherAtLocation && !hasLocationPermission() && prefs.homePlaces.isEmpty())
+            viewModel.setWeatherPlace(null)
         showToast(R.string.backup_restored)
         recreate()
+    }
+
+    // Android blocks this permission for apps that don't come from a store, until it is allowed in the app info
+    private fun showScreenTimeDialog() {
+        val isGranted = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && appUsagePermissionGranted()
+        messageDialog?.dismiss()
+        messageDialog = createDialog(
+            title = R.string.screen_time,
+            action = R.string.screen_time_access,
+            message = if (isGranted) R.string.app_usage_message else R.string.screen_time_steps,
+            neutral = if (isGranted) 0 else R.string.app_info,
+            onNeutral = { openAppInfo(this, Process.myUserHandle(), packageName) },
+            onAction = {
+                launchPicker {
+                    startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:$packageName")))
+                }
+            },
+        ).also { it.showRespectingStatusBar() }
     }
 
     private fun showLinkDialog() {
@@ -458,7 +484,7 @@ class MainActivity : AppCompatActivity() {
         launcherAppsCallback?.let {
             getSystemService(LauncherApps::class.java).unregisterCallback(it)
         }
-        profileReceiver?.let {
+        systemReceiver?.let {
             try {
                 unregisterReceiver(it)
             } catch (_: Exception) {

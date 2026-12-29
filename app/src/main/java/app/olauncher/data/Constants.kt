@@ -28,11 +28,6 @@ object Constants {
         }
     }
 
-    object CharacterIndicator {
-        const val SHOW = 102
-        const val HIDE = 101
-    }
-
     val CLOCK_APP_PACKAGES = arrayOf(
         "com.google.android.deskclock", //Google Clock
         "com.sec.android.app.clockpackage", //Samsung Clock
@@ -40,15 +35,10 @@ object Constants {
         "com.miui.clock", //Xiaomi Clock
     )
 
-//    const val THEME_MODE_DARK = 0
-//    const val THEME_MODE_LIGHT = 1
-//    const val THEME_MODE_SYSTEM = 2
-
     const val FLAG_LAUNCH_APP = 100
     const val FLAG_HIDDEN_APPS = 101
 
     // Flags 1 to 10 set the home screen app at that position
-    const val FLAG_SET_HOME_APP_1 = 1
     const val FLAG_SET_HOME_APP_LAST = 10
     const val MAX_HOME_APPS = FLAG_SET_HOME_APP_LAST
 
@@ -74,13 +64,16 @@ object Constants {
     const val REQUEST_CODE_LAUNCHER_SELECTOR = 678
 
     const val LONG_PRESS_DELAY_MS = 500L
-    const val ONE_DAY_IN_MILLIS = 86400000L
     const val ONE_HOUR_IN_MILLIS = 3600000L
     const val ONE_MINUTE_IN_MILLIS = 60000L
 
     const val MIN_ANIM_REFRESH_RATE = 30f
 
     const val URL_GITHUB = "https://github.com/marin-93/Ohlauncher"
+    const val CLOCK_PACKAGE = "com.google.android.deskclock"
+    const val ACTION_SHOW_WORLD_CLOCK = "com.android.deskclock.action.SHOW_CLOCK"
+    const val GOOGLE_APP_PACKAGE = "com.google.android.googlequicksearchbox"
+    const val URL_GOOGLE_SEARCH = "https://www.google.com/search?q="
     const val URL_METEOSWISS = "https://www.meteoschweiz.admin.ch"
     const val METEOSWISS_PACKAGE = "ch.admin.meteoswiss"
 

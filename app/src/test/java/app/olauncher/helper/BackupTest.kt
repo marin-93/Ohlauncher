@@ -13,6 +13,7 @@ class BackupTest {
         "HIDDEN_APPS" to setOf("com.a|UserHandle{0}", "com.a|UserHandle{10}"),
         "com.b" to "Mein «Name»",
         "FIRST_OPEN_TIME" to 123L,
+        "WEATHER_CODE_2" to 3,
     )
 
     private fun toBackup(text: String) =
@@ -22,7 +23,7 @@ class BackupTest {
     fun `settings survive the move to a phone with another work profile id`() {
         val json = Backup.encode(settings, ::toBackup)
         val restored = Backup.decode(json) { it.replace("@personal@", "UserHandle{0}").replace("@work@", "UserHandle{11}") }
-        val expected = settings - "FIRST_OPEN_TIME" +
+        val expected = settings - "FIRST_OPEN_TIME" - "WEATHER_CODE_2" +
                 ("APP_USER_1" to "UserHandle{11}") +
                 ("HIDDEN_APPS" to setOf("com.a|UserHandle{0}", "com.a|UserHandle{11}"))
         assertEquals(expected, restored)

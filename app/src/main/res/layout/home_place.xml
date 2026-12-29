@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Flag, time and weather of one of the two places, in the columns of the date above -->
+<TableRow xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:visibility="gone"
+    tools:visibility="visible">
+
+    <TextClock
+        android:id="@+id/placeClock"
+        style="@style/TextDefault"
+        android:drawablePadding="6dp"
+        android:gravity="center_vertical"
+        android:maxLines="1"
+        android:paddingHorizontal="3dp"
+        android:paddingVertical="2dp"
+        android:textSize="@dimen/date_size"
+        tools:drawableStart="@drawable/ic_flag_br"
+        tools:text="17:54" />
+
+    <TextView
+        android:id="@+id/placeWeather"
+        style="@style/TextDefault"
+        android:layout_marginStart="14dp"
+        android:drawablePadding="6dp"
+        android:focusable="true"
+        android:gravity="center_vertical"
+        android:maxLines="1"
+        android:paddingHorizontal="3dp"
+        android:paddingVertical="2dp"
+        android:textSize="@dimen/date_size"
+        android:visibility="gone"
+        tools:drawableStart="@drawable/ic_weather_sun"
+        tools:text="24°"
+        tools:visibility="visible" />
+</TableRow>

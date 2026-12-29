@@ -39,9 +39,3 @@ fun contactMatches(searchKeys: List<String>, query: CharSequence): Boolean {
     val normalizedQuery = query.normalizeForSearch()
     return normalizedQuery.length >= 2 && searchKeys.any { it.startsWith(normalizedQuery, true) }
 }
-
-/** The letter an app is listed under in the A–Z index: "Ärzte" is under A, "1Password" under #. */
-fun indexLetter(label: String): String {
-    val first = label.trim().normalizeForSearch().firstOrNull()?.uppercaseChar()
-    return if (first != null && first.isLetter()) first.toString() else "#"
-}

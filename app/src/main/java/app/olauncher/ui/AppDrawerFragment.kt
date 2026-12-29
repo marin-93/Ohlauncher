@@ -6,7 +6,9 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Process
 import android.text.Spannable
+import android.view.GestureDetector
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.AnimationUtils
@@ -25,8 +27,10 @@ import app.olauncher.R
 import app.olauncher.data.AppModel
 import app.olauncher.data.Constants
 import app.olauncher.data.Prefs
+import app.olauncher.data.homeKey
 import app.olauncher.databinding.FragmentAppDrawerBinding
 import app.olauncher.helper.deletePinnedShortcut
+import app.olauncher.helper.dpToPx
 import app.olauncher.helper.getAppShortcuts
 import app.olauncher.helper.getUserHandleFromString
 import app.olauncher.helper.hideKeyboard
@@ -39,6 +43,9 @@ import app.olauncher.helper.showKeyboard
 import app.olauncher.helper.showToast
 import app.olauncher.helper.startAppShortcut
 import app.olauncher.helper.uninstall
+import kotlin.math.abs
+
+private const val MIN_SWIPE_DP = 60
 
 class AppDrawerFragment : BaseFragment() {
 
@@ -57,7 +64,6 @@ class AppDrawerFragment : BaseFragment() {
 
     // The list always opens with the personal apps
     private var showWorkApps = false
-    private var letterPositions: Map<String, Int> = emptyMap()
 
     // Opening the list delivers several values at once; they are combined into a single update
     private var redrawRows = false
@@ -92,6 +98,7 @@ class AppDrawerFragment : BaseFragment() {
         initViews()
         initSearch()
         initAdapter()
+        initSwipe()
         initObservers()
         initClickListeners()
     }
@@ -152,7 +159,6 @@ class AppDrawerFragment : BaseFragment() {
                 try {
                     adapter.allowAutoLaunch = !isSearchComposing()
                     adapter.filter.filter(newText)
-                    updateAzIndex()
                     binding.appRename.visibility =
                         if (canRename && newText.isNotBlank()) View.VISIBLE else View.GONE
                     return true
@@ -405,7 +411,10 @@ class AppDrawerFragment : BaseFragment() {
         if (!hasWorkApps) showWorkApps = false
 
         val (workApps, personalApps) = apps.partition { hasWorkApps && it.user == workProfile }
-        val combined = (if (showWorkApps) workApps else personalApps).toMutableList()
+        val homeKeys = if (flag == Constants.FLAG_LAUNCH_APP && prefs.hideHomeApps) viewModel.getHomeKeys() else emptySet()
+        val (homeApps, listApps) = (if (showWorkApps) workApps else personalApps).partition { isOnHomeScreen(it, homeKeys) }
+        val combined = listApps.toMutableList()
+        adapter.homeApps = homeApps
         adapter.otherListApps = if (showWorkApps) personalApps else workApps
         adapter.listUser = if (showWorkApps && workProfile != null) workProfile else Process.myUserHandle()
         adapter.isListPaused = showWorkApps && viewModel.workProfilePaused.value == true
@@ -422,11 +431,21 @@ class AppDrawerFragment : BaseFragment() {
         adapter.setAppList(combined)
         if (!binding.search.query.isNullOrBlank()) adapter.filter.filter(binding.search.query)
         updateProfileBar(hasWorkApps)
-        updateAzIndex()
+    }
+
+    private fun isOnHomeScreen(app: AppModel, homeKeys: Set<String>): Boolean = when (app) {
+        is AppModel.App -> homeKey(app.appPackage, app.activityClassName, app.user.toString()) in homeKeys
+        is AppModel.PinnedShortcut -> app.identity in homeKeys
+        else -> false
     }
 
     private fun updateProfileBar(hasWorkApps: Boolean) = with(binding) {
-        profileBar.isVisible = hasWorkApps
+        // The settings button makes the bar useful without a work profile as well
+        val isAppList = flag == Constants.FLAG_LAUNCH_APP
+        profileBar.isVisible = hasWorkApps || isAppList
+        openSettings.isVisible = isAppList
+        profilePersonal.isVisible = hasWorkApps
+        profileWork.isVisible = hasWorkApps
         profilePersonal.alpha = if (showWorkApps) 0.5f else 1f
         profileWork.alpha = if (showWorkApps) 1f else 0.5f
         val paused = viewModel.workProfilePaused.value == true
@@ -434,21 +453,31 @@ class AppDrawerFragment : BaseFragment() {
         profilePause.setText(if (paused) R.string.work_resume else R.string.work_pause)
     }
 
+    // There are only two lists, so a swipe to either side brings up the other one
+    private fun initSwipe() {
+        val detector = GestureDetector(requireContext(), object : GestureDetector.SimpleOnGestureListener() {
+            override fun onFling(start: MotionEvent?, end: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
+                if (start == null || !binding.profileWork.isVisible) return false
+                val distanceX = abs(end.x - start.x)
+                val distanceY = abs(end.y - start.y)
+                if (distanceX < MIN_SWIPE_DP.dpToPx() || distanceX < 2 * distanceY) return false
+                showProfile(!showWorkApps)
+                return true
+            }
+        })
+        binding.recyclerView.addOnItemTouchListener(object : RecyclerView.SimpleOnItemTouchListener() {
+            // True takes the touch away from the app below the finger, so the swipe doesn't open it
+            override fun onInterceptTouchEvent(view: RecyclerView, event: MotionEvent): Boolean =
+                detector.onTouchEvent(event)
+        })
+    }
+
     private fun showProfile(work: Boolean) {
         if (showWorkApps == work) return
         showWorkApps = work
-        binding.search.setQuery("", false)
+        if (!binding.search.query.isNullOrEmpty()) binding.search.setQuery("", false)
         updateCombinedAppList()
         binding.recyclerView.scrollToPosition(0)
-    }
-
-    // Only for the full list; a search result is short enough without it
-    private fun updateAzIndex() {
-        val show = prefs.showAzIndex && flag != Constants.FLAG_HIDDEN_APPS && binding.search.query.isNullOrBlank()
-        binding.azIndex.isVisible = show
-        if (!show) return
-        letterPositions = adapter.getLetterPositions()
-        binding.azIndex.setLetters(letterPositions.keys.toList())
     }
 
     private fun initClickListeners() {
@@ -461,9 +490,9 @@ class AppDrawerFragment : BaseFragment() {
         binding.profilePersonal.setOnClickListener { showProfile(work = false) }
         binding.profileWork.setOnClickListener { showProfile(work = true) }
         binding.profilePause.setOnClickListener { viewModel.toggleWorkProfile() }
-        binding.azIndex.onLetterSelected = { letter ->
+        binding.openSettings.setOnClickListener {
             binding.search.hideKeyboard()
-            letterPositions[letter]?.let { linearLayoutManager.scrollToPositionWithOffset(it, 0) }
+            findNavController().navigate(R.id.action_appListFragment_to_settingsFragment2)
         }
         binding.appRename.setOnClickListener {
             val name = binding.search.query.toString().trim()
