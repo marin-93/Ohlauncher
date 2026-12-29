@@ -51,28 +51,12 @@ A+=(int:HOME_APPS_NUM:8 boolean:FIRST_SETTINGS_OPEN:false boolean:AUTO_SHOW_KEYB
 setprefs $P "${A[@]}"
 adb emu geo fix 7.45 46.95; sleep 3; shot anderswo-schweiz 8
 up; tap openSettings; tap Okay; home
-up; tap openSettings; adb shell input swipe 540 1900 540 500 300; sleep 1; adb shell input swipe 540 1900 540 500 300; sleep 1; tap 'id/advanced'; adb shell input swipe 540 1900 540 300 300; sleep 1; shot erweitert 1
-tap createBackup; shot sicherung 5; tap "Speichern|SPEICHERN"; sleep 3; shot sicherung-gespeichert 1; home
-adb shell ls /sdcard/Download >> out/notes.txt; adb shell "cat /sdcard/Download/ohlauncher*.json" > out/backup.json
-setprefs $P boolean:SHOW_NEXT_EVENT:false string:APP_NAME_2:Verstellt int:HOME_APPS_NUM:3; shot vor-wiederherstellen 1
-up; tap openSettings; adb shell input swipe 540 1900 540 500 300; sleep 1; adb shell input swipe 540 1900 540 500 300; sleep 1; tap 'id/advanced'; adb shell input swipe 540 1900 540 300 300; sleep 1; tap restoreBackup; shot wiederherstellen-dialog 2; tap tvAction; shot datei-waehlen 4; tap "ohlauncher-"; sleep 4; home; shot nach-wiederherstellen 3
-# screen time in milliseconds
-F=/data/data/$P/shared_prefs/app.olauncher.xml
-total() { local v; v=$(adb shell grep -oE "'SCREEN_TIME_TOTAL\" value=\"[0-9]+'" $F | grep -oE '[0-9]+$'); echo "${v:-0}"; }
-step() { local a b; a=$T; home; sleep 3; adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 1; home; sleep 3; T=$(total); note "screen time $1: +$(( (T-a)/1000 )) s, shown $(text_of tvScreenTime)"; }
-adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 65; home; sleep 3; T=$(total); note "screen time start $((T/1000)) s"
-adb shell am start --user "$U" -n com.android.chrome/com.google.android.apps.chrome.Main >/dev/null; sleep 65; step "65 s work app"
-# pause and resume work
-# at one of the places: without a network the time zone decides
-adb shell cmd connectivity airplane-mode enable; adb shell svc wifi enable; sleep 12; home; adb shell am force-stop $P; home; shot in-der-schweiz 10; tap 'id/weather'; note "weather here: $(top_app)"; home; note "country in flight mode '$(adb shell getprop gsm.operator.iso-country)'"
-adb shell cmd alarm set-timezone America/Sao_Paulo; adb emu geo fix -43.17 -22.91; setprefs $P long:LOCATION_UPDATED:0 long:WEATHER_LAST_UPDATED:0; shot in-brasilien 10
-adb shell cmd connectivity airplane-mode disable; sleep 3
-adb logcat -d > /tmp/l.txt; grep -A25 "FATAL EXCEPTION" /tmp/l.txt > out/crashes.txt; grep " W System.err" /tmp/l.txt | grep -v "	at " | tail -40 > out/errors.txt
-# midnight: a time zone in which the next full hour is the end of the day
-M=$((10#$(date -u +%M))); H=$((10#$(date -u +%H))); if [ $M -ge 30 ] && [ $M -le 58 ]; then
-O=$(( (24-(H+1)%24)%24 )); [ $O -gt 14 ] && O=$((O-24)); if [ $O -ge 0 ]; then Z="Etc/GMT-$O"; else Z="Etc/GMT+$((-O))"; fi
-adb shell cmd alarm set-timezone $Z; home; adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 2; home; sleep 4; note "$Z $(adb shell date) before midnight: $(( $(total)/1000 )) s, shown $(text_of tvScreenTime)"
-adb shell input keyevent KEYCODE_WAKEUP; while [ $((10#$(date -u +%M))) -ge 30 ] && [ $((10#$(date -u +%M%S))) -lt 5900 ]; do sleep 5; done
-adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 130; home; shot nach-mitternacht 3; note "$(adb shell date) app open from $(date -u +%M%S) minus 135 s: $(( $(total)/1000 )) s, shown $(text_of tvScreenTime)"; else note "no midnight at $H:$M"; fi
-adb logcat -d | grep -A25 "FATAL EXCEPTION" >> out/crashes.txt
+out_in() { adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 2; home; sleep 3; }
+note "Zurich: $(text_of nextEvent)"; adb shell cmd alarm set-timezone America/Sao_Paulo; out_in; note "Sao Paulo: $(text_of nextEvent)"; shot nach-reise 1
+adb shell cmd alarm set-timezone Asia/Tokyo; out_in; note "Tokyo: $(text_of nextEvent)"; adb shell cmd alarm set-timezone Europe/Zurich; out_in; note "Zurich again: $(text_of nextEvent)"
+adb logcat -d | grep -A25 "FATAL EXCEPTION" > out/crashes.txt
+adb shell cmd role remove-role-holder --user 0 android.app.role.HOME $P; adb uninstall $P >/dev/null; adb logcat -c
+adb install apks/release.apk >/dev/null; adb shell cmd role add-role-holder --user 0 android.app.role.HOME $R; grant $R; home; sleep 4; setprefs $R "${A[@]}"; sleep 6; shot release 2
+up; tap profileWork; shot release-liste-arbeit 1; tap openSettings; tap Okay; shot release-einstellungen 1; home; note "release: $(top_app) $(text_of nextEvent) $(text_of tvScreenTime)"
+adb logcat -d | grep -A25 "FATAL EXCEPTION" > out/crashes-release.txt
 exit 0
