@@ -114,6 +114,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val nextEvent = MutableLiveData<NextEventDisplay?>()
     private var nextEventExpiry = 0L
+    private var nextEventZone: ZoneId? = null
     private var calendarObserver: ContentObserver? = null
     val shortcutSetups = MutableLiveData<List<AppModel>>()
 
@@ -487,7 +488,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         super.onCleared()
     }
 
-    /** Asks the calendar only after a change or when the shown event is over. */
+    /** Asks the calendar only after a change, when the shown event is over or in another time zone. */
     fun refreshNextEvent() {
         if (!prefs.showNextEvent || !appContext.hasCalendarPermission()) {
             calendarObserver?.let { appContext.contentResolver.unregisterContentObserver(it) }
@@ -497,7 +498,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val now = System.currentTimeMillis()
-        if (now < nextEventExpiry) return
+        val zone = ZoneId.systemDefault()
+        if (now < nextEventExpiry && zone == nextEventZone) return
+        nextEventZone = zone
         if (calendarObserver == null) {
             val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
                 override fun onChange(selfChange: Boolean) {
@@ -513,7 +516,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             nextEvent.setIfChanged(event?.let { NextEventDisplay(it, appContext.describeEvent(it)) })
             // Zero if something has changed in the meantime
             if (nextEventExpiry > 0L)
-                nextEventExpiry = getEventExpiry(event, now, LocalDate.now(), ZoneId.systemDefault())
+                nextEventExpiry = getEventExpiry(event, now, LocalDate.now(zone), zone)
         }
     }
 
