@@ -6,6 +6,7 @@ import android.view.Gravity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.edit
 import app.olauncher.helper.HomePlace
+import app.olauncher.helper.ScreenTime
 import app.olauncher.helper.Weather
 import app.olauncher.helper.hasBeenHours
 import app.olauncher.helper.hasBeenMinutes
@@ -19,6 +20,7 @@ class Prefs(context: Context) {
     private val FIRST_HIDE = "FIRST_HIDE"
     private val HOME_APPS_NUM = "HOME_APPS_NUM"
     private val HIDE_PAUSED_WORK_APPS = "HIDE_PAUSED_WORK_APPS"
+    private val HIDE_HOME_APPS = "HIDE_HOME_APPS"
     private val SEARCH_CONTACTS = "SEARCH_CONTACTS"
     private val SHOW_SIDE_APPS = "SHOW_SIDE_APPS"
     private val SHOW_NEXT_EVENT = "SHOW_NEXT_EVENT"
@@ -55,7 +57,9 @@ class Prefs(context: Context) {
     private val TEXT_SIZE_SCALE = "TEXT_SIZE_SCALE"
     private val BOLD_FONT = "BOLD_FONT"
     private val HIDE_SET_DEFAULT_LAUNCHER = "HIDE_SET_DEFAULT_LAUNCHER"
-    private val SCREEN_TIME_LAST_UPDATED = "SCREEN_TIME_LAST_UPDATED"
+    private val SCREEN_TIME_DAY = "SCREEN_TIME_DAY"
+    private val SCREEN_TIME_UNTIL = "SCREEN_TIME_UNTIL"
+    private val SCREEN_TIME_TOTAL = "SCREEN_TIME_TOTAL"
     private val LAUNCHER_RESTART_TIMESTAMP = "LAUNCHER_RECREATE_TIMESTAMP"
     // Home button for recents feature disabled
     // private val HOME_BUTTON_SHOW_RECENTS = "HOME_BUTTON_SHOW_RECENTS"
@@ -91,6 +95,10 @@ class Prefs(context: Context) {
     var hidePausedWorkApps: Boolean
         get() = prefs.getBoolean(HIDE_PAUSED_WORK_APPS, true)
         set(value) = prefs.edit { putBoolean(HIDE_PAUSED_WORK_APPS, value) }
+
+    var hideHomeApps: Boolean
+        get() = prefs.getBoolean(HIDE_HOME_APPS, false)
+        set(value) = prefs.edit { putBoolean(HIDE_HOME_APPS, value) }
 
     var searchContacts: Boolean
         get() = prefs.getBoolean(SEARCH_CONTACTS, false)
@@ -277,9 +285,17 @@ class Prefs(context: Context) {
         get() = prefs.getBoolean(HIDE_SET_DEFAULT_LAUNCHER, false)
         set(value) = prefs.edit { putBoolean(HIDE_SET_DEFAULT_LAUNCHER, value).apply() }
 
-    var screenTimeLastUpdated: Long
-        get() = prefs.getLong(SCREEN_TIME_LAST_UPDATED, 0L)
-        set(value) = prefs.edit { putLong(SCREEN_TIME_LAST_UPDATED, value).apply() }
+    var screenTime: ScreenTime?
+        get() {
+            val day = prefs.getLong(SCREEN_TIME_DAY, 0L)
+            if (day == 0L) return null
+            return ScreenTime(day, prefs.getLong(SCREEN_TIME_UNTIL, 0L), prefs.getLong(SCREEN_TIME_TOTAL, 0L))
+        }
+        set(value) = prefs.edit {
+            putLong(SCREEN_TIME_DAY, value?.day ?: 0L)
+            putLong(SCREEN_TIME_UNTIL, value?.until ?: 0L)
+            putLong(SCREEN_TIME_TOTAL, value?.total ?: 0L)
+        }
 
     var launcherRestartTimestamp: Long
         get() = prefs.getLong(LAUNCHER_RESTART_TIMESTAMP, 0L)

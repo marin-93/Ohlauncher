@@ -11,24 +11,26 @@ import android.os.Handler
 import android.os.Looper
 import android.os.UserHandle
 import android.os.UserManager
+import android.provider.CalendarContract
 import android.provider.ContactsContract
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.viewModelScope
 import app.olauncher.data.AppModel
 import app.olauncher.data.Constants
+import app.olauncher.data.homeKey
 import app.olauncher.data.Prefs
-import app.olauncher.helper.SingleLiveEvent
-import app.olauncher.helper.WeatherDisplay
-import app.olauncher.helper.NextEvent
-import app.olauncher.helper.Place
-import app.olauncher.helper.chooseClocks
+import app.olauncher.data.shortcutIdentity
+import app.olauncher.helper.chooseOtherPlace
+import app.olauncher.helper.countScreenTime
 import app.olauncher.helper.currentCountry
+import app.olauncher.helper.describeEvent
 import app.olauncher.helper.describeWeather
 import app.olauncher.helper.fetchWeather
-import app.olauncher.helper.getAppsList
 import app.olauncher.helper.getApproximateLocation
+import app.olauncher.helper.getAppsList
 import app.olauncher.helper.getContacts
+import app.olauncher.helper.getEventExpiry
 import app.olauncher.helper.getNextEvent
 import app.olauncher.helper.getPrivateSpaceApps
 import app.olauncher.helper.getPrivateSpaceUserHandle
@@ -36,29 +38,40 @@ import app.olauncher.helper.getShortcutSetups
 import app.olauncher.helper.getWorkProfile
 import app.olauncher.helper.hasBeenHours
 import app.olauncher.helper.hasBeenMinutes
+import app.olauncher.helper.hasCalendarPermission
 import app.olauncher.helper.hasContactsPermission
+import app.olauncher.helper.HomePlace
 import app.olauncher.helper.isAtPlace
 import app.olauncher.helper.isOlauncherDefault
 import app.olauncher.helper.isPackageInstalled
 import app.olauncher.helper.isPrivateSpaceLocked
 import app.olauncher.helper.isProfilePaused
+import app.olauncher.helper.NextEventDisplay
+import app.olauncher.helper.Place
 import app.olauncher.helper.searchPlaces
+import app.olauncher.helper.setIfChanged
 import app.olauncher.helper.setProfilePaused
 import app.olauncher.helper.showToast
-import app.olauncher.helper.usageStats.EventLogWrapper
+import app.olauncher.helper.SingleLiveEvent
+import app.olauncher.helper.WeatherDisplay
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.Calendar
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.TimeZone
 
 
 private const val NEW_APPS_REFRESH_MINUTES = 10
 private const val LOCATION_RETRY_MINUTES = 5
+private const val APPS_CHANGED_DELAY_MS = 200L
 
 /** [clockSlot] is null when searching for the weather. [places] is null if the search itself failed, e.g. without a connection. */
 class PlaceSearch(val clockSlot: Int?, val places: List<Place>?)
+
+data class OtherPlace(val place: HomePlace, val weather: WeatherDisplay?)
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val appContext by lazy { application.applicationContext }
@@ -71,6 +84,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val appList = MutableLiveData<List<AppModel>?>()
     val hiddenApps = MutableLiveData<List<AppModel>?>()
     private var appsJob: Job? = null
+    private var appsChangedJob: Job? = null
+    private var haveAppsChanged = false
+    var isVisible = false
     private var appsLoadedAt = 0L
     private var appsIncludeHidden = false
     private var profiles: List<UserHandle> = emptyList()
@@ -78,8 +94,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val isOlauncherDefault = MutableLiveData<Boolean>()
     val launcherResetFailed = MutableLiveData<Boolean>()
     val homeAppAlignment = MutableLiveData<Int>()
-    val screenTimeMinutes = MutableLiveData<Int>()
+
+    /** In minutes, null as long as it isn't known for today */
+    val screenTime = MutableLiveData<Int?>()
     private var screenTimeJob: Job? = null
+    private var screenTimeUpdated = 0L
 
     val privateSpaceApps = MutableLiveData<List<AppModel>?>()
     val privateSpaceLocked = MutableLiveData<Boolean>()
@@ -93,14 +112,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val contacts = MutableLiveData<List<AppModel.Contact>>()
     private var contactsObserver: ContentObserver? = null
 
-    val nextEvent = MutableLiveData<NextEvent?>()
+    val nextEvent = MutableLiveData<NextEventDisplay?>()
+    private var nextEventExpiry = 0L
+    private var calendarObserver: ContentObserver? = null
     val shortcutSetups = MutableLiveData<List<AppModel>>()
 
     /** For the home screen, null when there is nothing to show */
     val weather = MutableLiveData<WeatherDisplay?>()
 
-    /** The weather at the two places, by their number */
-    val placeWeather = MutableLiveData<Map<Int, WeatherDisplay>>()
+    /** The other of the two places with its weather */
+    val otherPlace = MutableLiveData<OtherPlace?>()
     val locationUpdated = SingleLiveEvent<Boolean>()
     private var lastLocationAttempt = 0L
     private var weatherJob: Job? = null
@@ -343,8 +364,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (!isCurrent) loadApps(includeHiddenApps)
     }
 
+    /**
+     * For changes from outside, like updates. They often come several at a time and while another app is open,
+     * so they are collected and wait until the launcher is visible.
+     */
+    fun onAppsChanged() {
+        haveAppsChanged = true
+        if (!isVisible) return
+        appsChangedJob?.cancel()
+        appsChangedJob = viewModelScope.launch {
+            delay(APPS_CHANGED_DELAY_MS)
+            refreshApps()
+        }
+    }
+
+    /** One quick question to Android on every return to the launcher, instead of loading everything again. */
+    fun refreshApps() {
+        if (haveAppsChanged || currentProfiles() != profiles) reloadApps()
+    }
+
     /** For changes to the apps, their names or their profiles. */
     fun reloadApps() {
+        haveAppsChanged = false
         installedApps.clear()
         profiles = currentProfiles()
         updateWorkProfile()
@@ -355,11 +396,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun hasPinnedShortcuts(packageName: String): Boolean =
         appList.value?.any { it is AppModel.PinnedShortcut && it.appPackage == packageName } == true
-
-    /** One quick question to Android on every return to the launcher, instead of loading everything again. */
-    fun reloadIfProfilesChanged() {
-        if (currentProfiles() != profiles) reloadApps()
-    }
 
     private fun currentProfiles(): List<UserHandle> =
         (appContext.getSystemService(Context.USER_SERVICE) as UserManager).userProfiles
@@ -377,6 +413,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Remembers for the home screen which of its apps exist. */
     fun isInstalled(key: String, check: () -> Boolean): Boolean = installedApps.getOrPut(key, check)
 
+    /** The apps and shortcuts that can be opened from the home screen right now, see [homeKey]. */
+    fun getHomeKeys(): Set<String> {
+        val rows = 1..prefs.homeAppsNum
+        val locations = rows + rows.map { Constants.PAIR_APP_OFFSET + it } +
+                if (prefs.showSideApps) rows.map { Constants.SIDE_APP_OFFSET + it } else emptyList()
+        return locations
+            .filter { prefs.getAppPackage(it).isNotEmpty() }
+            .filterNot { prefs.hidePausedWorkApps && isPausedWorkApp(prefs.getAppUser(it)) }
+            .mapTo(HashSet()) {
+                val shortcutId = prefs.getShortcutId(it).orEmpty()
+                if (prefs.getIsShortcut(it) && shortcutId.isNotEmpty())
+                    shortcutIdentity(prefs.getAppPackage(it), shortcutId, prefs.getAppUser(it))
+                else homeKey(prefs.getAppPackage(it), prefs.getAppActivityClassName(it), prefs.getAppUser(it))
+            }
+    }
+
     fun getHiddenApps() {
         viewModelScope.launch {
             hiddenApps.value =
@@ -388,7 +440,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val isDefault = isOlauncherDefault(appContext)
         // Only the default launcher gets to see shortcuts, so the list may have grown
         if (isDefault && isOlauncherDefault.value == false) reloadApps()
-        isOlauncherDefault.value = isDefault
+        isOlauncherDefault.setIfChanged(isDefault)
     }
 
     fun updateWorkProfile() {
@@ -431,22 +483,48 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         forgetContacts()
+        calendarObserver?.let { appContext.contentResolver.unregisterContentObserver(it) }
         super.onCleared()
     }
 
+    /** Asks the calendar only after a change or when the shown event is over. */
     fun refreshNextEvent() {
-        if (!prefs.showNextEvent) {
-            nextEvent.value = null
+        if (!prefs.showNextEvent || !appContext.hasCalendarPermission()) {
+            calendarObserver?.let { appContext.contentResolver.unregisterContentObserver(it) }
+            calendarObserver = null
+            nextEventExpiry = 0L
+            nextEvent.setIfChanged(null)
             return
         }
-        viewModelScope.launch { nextEvent.value = getNextEvent(appContext) }
+        val now = System.currentTimeMillis()
+        if (now < nextEventExpiry) return
+        if (calendarObserver == null) {
+            val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+                override fun onChange(selfChange: Boolean) {
+                    nextEventExpiry = 0L
+                }
+            }
+            calendarObserver = observer
+            appContext.contentResolver.registerContentObserver(CalendarContract.CONTENT_URI, true, observer)
+        }
+        nextEventExpiry = now + Constants.ONE_MINUTE_IN_MILLIS
+        viewModelScope.launch {
+            val event = getNextEvent(appContext)
+            nextEvent.setIfChanged(event?.let { NextEventDisplay(it, appContext.describeEvent(it)) })
+            // Zero if something has changed in the meantime
+            if (nextEventExpiry > 0L)
+                nextEventExpiry = getEventExpiry(event, now, LocalDate.now(), ZoneId.systemDefault())
+        }
     }
 
     fun refreshWeather() {
-        showWeather()
+        val country = appContext.currentCountry()
+        showWeather(country)
         if (!prefs.isWeatherOn || weatherJob?.isActive == true) return
+        val isLocationOutdated = isLocationOutdated(country)
+        if (!isLocationOutdated && getOutdatedWeather(country).isEmpty()) return
         weatherJob = viewModelScope.launch {
-            if (isLocationOutdated()) updateLocation(fresh = false)
+            if (isLocationOutdated) updateLocation(fresh = false)
             loadWeather()
         }
     }
@@ -455,9 +533,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * Once a day, after flight mode and in another country. The weather itself doesn't need
      * a new location, so this is enough and costs hardly any power.
      */
-    private fun isLocationOutdated(): Boolean {
+    private fun isLocationOutdated(country: String): Boolean {
         if (!prefs.weatherAtLocation) return false
-        val country = appContext.currentCountry()
         val isAbroad = country.isNotEmpty() && country != prefs.locationCountry
         if (!isAbroad && !prefs.locationUpdated.hasBeenHours(24)) return false
         // Without success, e.g. right after landing, try again a little later
@@ -491,20 +568,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         lastLocationAttempt = 0L
     }
 
+    /** Where the weather is needed but too old, by its number: 0 is here, 1 and 2 are the two places. */
+    private fun getOutdatedWeather(country: String): Map<Int, Pair<String, String>> {
+        val needed = mutableMapOf(0 to (prefs.weatherLatitude to prefs.weatherLongitude))
+        getOtherPlace(country)?.let { (slot, place) -> needed[slot] = place.latitude to place.longitude }
+        return needed.filter { (slot, coordinates) -> coordinates.first.isNotEmpty() && prefs.isWeatherOld(slot) }
+    }
+
     private suspend fun loadWeather() {
-        val here = prefs.weatherLatitude to prefs.weatherLongitude
-        val shown = chooseClocks(
-            prefs.homePlaces, appContext.currentCountry(), System.currentTimeMillis(), TimeZone.getDefault()
-        )
-        val places = listOf(1, 2).mapNotNull { slot ->
-            prefs.getHomePlace(slot)?.takeIf { it in shown }?.let { slot to (it.latitude to it.longitude) }
-        }
-        for ((slot, coordinates) in listOf(0 to here) + places) {
-            val (latitude, longitude) = coordinates
-            if (latitude.isEmpty() || !prefs.isWeatherOld(slot)) continue
-            prefs.setWeather(slot, fetchWeather(latitude, longitude) ?: continue)
-        }
-        showWeather()
+        val country = appContext.currentCountry()
+        for ((slot, coordinates) in getOutdatedWeather(country))
+            fetchWeather(coordinates.first, coordinates.second)?.let { prefs.setWeather(slot, it) }
+        showWeather(country)
+    }
+
+    private fun getOtherPlace(country: String): Pair<Int, HomePlace>? {
+        val places = listOf(1, 2).mapNotNull { slot -> prefs.getHomePlace(slot)?.let { slot to it } }
+        val place = chooseOtherPlace(places.map { it.second }, country, System.currentTimeMillis(), TimeZone.getDefault())
+        return places.firstOrNull { it.second == place }
     }
 
     /** Without a location, the country still tells which of the two places the phone is at. */
@@ -516,10 +597,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             ?.let { it.latitude to it.longitude }
     }
 
-    private fun showWeather() {
+    private fun showWeather(country: String) {
         fun display(slot: Int) = if (prefs.isWeatherOn) prefs.getWeather(slot)?.let(appContext::describeWeather) else null
-        weather.value = display(0)
-        placeWeather.value = listOf(1, 2).mapNotNull { slot -> display(slot)?.let { slot to it } }.toMap()
+        weather.setIfChanged(display(0))
+        otherPlace.setIfChanged(getOtherPlace(country)?.let { (slot, place) -> OtherPlace(place, display(slot)) })
     }
 
     fun findPlaces(name: String, clockSlot: Int?) {
@@ -544,33 +625,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         homeAppAlignment.value = prefs.homeAlignment
     }
 
-    fun getTodaysScreenTime() {
-        // Skip the once-a-minute limit when there's nothing to show yet, e.g. after a process restart
-        if (screenTimeMinutes.value != null && prefs.screenTimeLastUpdated.hasBeenMinutes(1).not()) return
+    fun refreshScreenTime() {
+        val today = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val counted = prefs.screenTime
+        if (counted?.day != today) screenTime.setIfChanged(null) // Yesterday's
+        else if (screenTime.value == null) screenTime.value = toMinutes(counted.total)
+        else if (!screenTimeUpdated.hasBeenMinutes(1)) return
         if (screenTimeJob?.isActive == true) return
 
         screenTimeJob = viewModelScope.launch {
-            // Start of today in millis
-            val calendar = Calendar.getInstance().apply {
-                set(Calendar.HOUR_OF_DAY, 0)
-                set(Calendar.MINUTE, 0)
-                set(Calendar.SECOND, 0)
-                set(Calendar.MILLISECOND, 0)
-            }
-            val startTime = calendar.timeInMillis
-            val endTime = System.currentTimeMillis()
-
-            // Querying a whole day of usage events is slow, so keep it off the main thread
-            val timeSpent = withContext(Dispatchers.IO) {
-                val eventLogWrapper = EventLogWrapper(appContext)
-                eventLogWrapper.getTotalForegroundTime(
-                    eventLogWrapper.getForegroundStatsByTimestamps(startTime, endTime)
-                )
-            }
-            screenTimeMinutes.value = (timeSpent / Constants.ONE_MINUTE_IN_MILLIS).toInt()
-            prefs.screenTimeLastUpdated = endTime
+            val now = System.currentTimeMillis()
+            val counter = countScreenTime(appContext, today, counted, now)
+            // Kept from here on, so the time can't get shorter if Android forgets a part of the day
+            if (counter.counted() != counted) prefs.screenTime = counter.counted()
+            screenTime.setIfChanged(toMinutes(counter.totalAt(now)))
+            screenTimeUpdated = now
         }
     }
+
+    private fun toMinutes(millis: Long) = (millis / Constants.ONE_MINUTE_IN_MILLIS).toInt()
 
     fun getPrivateSpaceAppList() {
         viewModelScope.launch {

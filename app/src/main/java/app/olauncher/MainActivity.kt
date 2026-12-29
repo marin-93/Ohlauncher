@@ -163,7 +163,7 @@ class MainActivity : AppCompatActivity() {
                     return
                 }
                 viewModel.isPrivateSpaceToggling = false
-                viewModel.reloadApps()
+                viewModel.onAppsChanged()
             }
         }
         val filter = IntentFilter().apply {
@@ -187,6 +187,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
+        viewModel.isVisible = true
         checkTheme()
     }
 
@@ -194,21 +195,21 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         isResumed = true
         viewModel.isPrivateSpaceToggling = false
-        viewModel.reloadIfProfilesChanged()
+        viewModel.refreshApps()
         viewModel.getAppList()
     }
 
     private fun registerShortcutCallback() {
         val launcherApps = getSystemService(LauncherApps::class.java)
         launcherAppsCallback = object : LauncherApps.Callback() {
-            override fun onPackageRemoved(packageName: String, user: android.os.UserHandle) = viewModel.reloadApps()
-            override fun onPackageAdded(packageName: String, user: android.os.UserHandle) = viewModel.reloadApps()
-            override fun onPackageChanged(packageName: String, user: android.os.UserHandle) = viewModel.reloadApps()
+            override fun onPackageRemoved(packageName: String, user: android.os.UserHandle) = viewModel.onAppsChanged()
+            override fun onPackageAdded(packageName: String, user: android.os.UserHandle) = viewModel.onAppsChanged()
+            override fun onPackageChanged(packageName: String, user: android.os.UserHandle) = viewModel.onAppsChanged()
             override fun onPackagesAvailable(
                 packageNames: Array<out String>,
                 user: android.os.UserHandle,
                 replacing: Boolean,
-            ) = viewModel.reloadApps()
+            ) = viewModel.onAppsChanged()
 
             override fun onPackagesUnavailable(
                 packageNames: Array<out String>,
@@ -216,7 +217,7 @@ class MainActivity : AppCompatActivity() {
                 replacing: Boolean,
             ) {
                 // While an app is being updated it is only gone for a moment
-                if (!replacing) viewModel.reloadApps()
+                if (!replacing) viewModel.onAppsChanged()
             }
 
             override fun onShortcutsChanged(
@@ -225,13 +226,14 @@ class MainActivity : AppCompatActivity() {
                 user: android.os.UserHandle,
             ) {
                 // Many apps update their shortcuts all the time, only pinned ones are in the list
-                if (shortcuts.any { it.isPinned } || viewModel.hasPinnedShortcuts(packageName)) viewModel.reloadApps()
+                if (shortcuts.any { it.isPinned } || viewModel.hasPinnedShortcuts(packageName)) viewModel.onAppsChanged()
             }
         }
         launcherApps.registerCallback(launcherAppsCallback!!)
     }
 
     override fun onStop() {
+        viewModel.isVisible = false
         isResumed = false
         backToHomeScreen()
         super.onStop()

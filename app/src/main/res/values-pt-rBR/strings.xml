@@ -38,7 +38,6 @@
     <string name="bottom_off">Fundo: Desligado</string>
     <string name="please_set_olauncher_as_default_first">Defina primeiro o Ohlauncher como launcher padrão</string>
     <string name="hidden_apps_message">Seus apps ocultos ficam nas configurações, em “Apps ocultos”.</string>
-    <string name="not_working"><u>Não está funcionando?</u></string>
     <string name="info">Informação</string>
     <string name="delete">Desinstalar</string>
     <string name="remove">Remover</string>
@@ -98,7 +97,7 @@
     <string name="place_not_found">Nenhum lugar encontrado</string>
     <string name="place_search_failed">A busca falhou. Você está on-line?</string>
     <string name="second_clock">Meus dois lugares</string>
-    <string name="second_clock_message">Em um deles, você vê a hora do outro. Fora deles, vê a hora dos dois.</string>
+    <string name="second_clock_message">Em um deles, você vê a hora do outro. Fora deles, vê a da Suíça.</string>
     <string name="second_place_missing">Agora adicione o segundo lugar</string>
     <string name="next_event">Próximo compromisso</string>
     <string name="event_tomorrow">Amanhã %1$s %2$s</string>
@@ -124,7 +123,6 @@
     <string name="second_clock_choose">Escolher lugar %1$d…</string>
     <string name="add_pair_app">Adicionar ao lado</string>
     <string name="select_pair_app">O que fica ao lado?</string>
-    <string name="minutes">%1$d min</string>
     <string name="app_info">Informações do app</string>
     <string name="screen_time_access">Acesso</string>
     <string name="screen_time_steps">1. Toque em “Acesso” e tente ativar a chave. Se estiver bloqueada, feche o aviso.\n\n2. Volte aqui e toque em “Informações do app”. No canto superior direito, escolha ⋮ e depois “Permitir configurações restritas”.\n\n3. Toque em “Acesso” de novo. Agora a chave funciona.\n\nTudo fica no seu celular.</string>
@@ -157,4 +155,5 @@
     <string name="location_found">Localização atualizada</string>
     <string name="location_not_found">Localização não encontrada. Ela está ativada no Android?</string>
     <string name="weather_search">Previsão do tempo %1$s</string>
+    <string name="hide_home_apps">Ocultar apps da tela inicial</string>
 </resources>

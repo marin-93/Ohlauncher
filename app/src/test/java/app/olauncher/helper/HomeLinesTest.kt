@@ -20,21 +20,37 @@ class HomeLinesTest {
 
     @Test
     fun `at one place the other one is shown`() {
-        assertEquals(listOf(brazilPlace), chooseClocks(places, "ch", now, zurich))
-        assertEquals(listOf(swissPlace), chooseClocks(places, "br", now, saoPaulo))
+        assertEquals(brazilPlace, chooseOtherPlace(places, "ch", now, zurich))
+        assertEquals(swissPlace, chooseOtherPlace(places, "br", now, saoPaulo))
     }
 
     @Test
-    fun `anywhere else both are shown, even in the same time zone`() {
-        assertEquals(places, chooseClocks(places, "jp", now, TimeZone.getTimeZone("Asia/Tokyo")))
-        assertEquals(places, chooseClocks(places, "it", now, TimeZone.getTimeZone("Europe/Rome")))
+    fun `anywhere else the Swiss one is shown, whatever their order`() {
+        val tokyo = TimeZone.getTimeZone("Asia/Tokyo")
+        assertEquals(swissPlace, chooseOtherPlace(places, "jp", now, tokyo))
+        assertEquals(swissPlace, chooseOtherPlace(places.reversed(), "jp", now, tokyo))
+        assertEquals(swissPlace, chooseOtherPlace(places, "it", now, TimeZone.getTimeZone("Europe/Rome")))
+        assertEquals(null, chooseOtherPlace(emptyList(), "jp", now, tokyo))
     }
 
     @Test
     fun `without a mobile network the time zone decides`() {
-        assertEquals(listOf(brazilPlace), chooseClocks(places, "", now, zurich))
-        assertEquals(listOf(swissPlace), chooseClocks(places, "", now, saoPaulo))
-        assertEquals(places, chooseClocks(places, "", now, TimeZone.getTimeZone("Asia/Tokyo")))
+        assertEquals(brazilPlace, chooseOtherPlace(places, "", now, zurich))
+        assertEquals(swissPlace, chooseOtherPlace(places, "", now, saoPaulo))
+        assertEquals(swissPlace, chooseOtherPlace(places, "", now, TimeZone.getTimeZone("Asia/Tokyo")))
+    }
+
+    @Test
+    fun `an event is read again when it has started or at midnight`() {
+        val zone = ZoneId.of("Europe/Zurich")
+        val today = LocalDate.of(2026, 12, 29)
+        fun at(hour: Int, minute: Int) =
+            LocalDateTime.of(2026, 12, 29, hour, minute).atZone(zone).toInstant().toEpochMilli()
+        fun event(begin: Long) = NextEvent(1, "", begin, begin + 3_600_000L)
+        assertEquals(at(8, 30), getEventExpiry(null, at(8, 0), today, zone))
+        assertEquals(at(8, 30), getEventExpiry(event(at(14, 0)), at(8, 0), today, zone))
+        assertEquals(at(8, 20), getEventExpiry(event(at(8, 5)), at(8, 0), today, zone))
+        assertEquals(at(23, 0) + 3_600_000L, getEventExpiry(null, at(23, 50), today, zone))
     }
 
     @Test
@@ -46,17 +62,6 @@ class HomeLinesTest {
         assertEquals("", countryFlag(""))
         // Quotes in names can't break the pattern
         assertEquals("'L''Aquila' HH:mm", secondClockFormat(swissPlace.copy(name = "L'Aquila", country = ""), "HH:mm"))
-    }
-
-    @Test
-    fun `a face appears at 30 minutes and changes at 60 and 120`() {
-        val faces = listOf(0, 29, 30, 59, 60, 119, 120, 600).map { screenTimeSymbol(it) }
-        assertEquals(0, faces[0])
-        assertEquals(0, faces[1])
-        assertEquals(faces[2], faces[3])
-        assertEquals(faces[4], faces[5])
-        assertEquals(faces[6], faces[7])
-        assertEquals(4, faces.toSet().size)
     }
 
     @Test

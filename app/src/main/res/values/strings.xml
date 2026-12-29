@@ -42,7 +42,6 @@
     <string name="bottom_off">Bottom: Off</string>
     <string name="please_set_olauncher_as_default_first">Please set Ohlauncher as default first</string>
     <string name="hidden_apps_message">You will find your hidden apps in the settings under \'Hidden apps\'.</string>
-    <string name="not_working"><u>Not working?</u></string>
     <string name="info">Info</string>
     <string name="delete">Uninstall</string>
     <string name="remove">Remove</string>
@@ -100,7 +99,7 @@
     <string name="place_not_found">No place found</string>
     <string name="place_search_failed">Search failed. Are you online?</string>
     <string name="second_clock">My two places</string>
-    <string name="second_clock_message">At one of them you see the time of the other, anywhere else the times of both.</string>
+    <string name="second_clock_message">At one of them you see the time of the other. Anywhere else you see the Swiss one.</string>
     <string name="second_place_missing">Now add the second place</string>
     <string name="next_event">Next event</string>
     <string name="event_tomorrow">Tomorrow %1$s %2$s</string>
@@ -126,7 +125,6 @@
     <string name="second_clock_choose">Choose place %1$d…</string>
     <string name="add_pair_app">Add next to it</string>
     <string name="select_pair_app">Next to it</string>
-    <string name="minutes">%1$d min</string>
     <string name="app_info">App info</string>
     <string name="screen_time_access">Usage access</string>
     <string name="screen_time_steps">1. Tap \'Usage access\' and try the switch. If it is blocked, close the notice.\n\n2. Come back here and tap \'App info\'. At the top right, choose ⋮ and then \'Allow restricted settings\'.\n\n3. Tap \'Usage access\' again. The switch now works.\n\nEverything stays on your phone.</string>
@@ -159,4 +157,7 @@
     <string name="location_found">Location updated</string>
     <string name="location_not_found">Location not found. Is it turned on in Android?</string>
     <string name="weather_search">Weather %1$s</string>
+    <string name="hide_home_apps">Hide apps from the home screen</string>
+    <string name="time_spent_min" translatable="false">%1$dm</string>
+    <string name="time_spent_hour" translatable="false">%1$dh %2$dm</string>
 </resources>

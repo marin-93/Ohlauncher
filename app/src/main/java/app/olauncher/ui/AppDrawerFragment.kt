@@ -27,6 +27,7 @@ import app.olauncher.R
 import app.olauncher.data.AppModel
 import app.olauncher.data.Constants
 import app.olauncher.data.Prefs
+import app.olauncher.data.homeKey
 import app.olauncher.databinding.FragmentAppDrawerBinding
 import app.olauncher.helper.deletePinnedShortcut
 import app.olauncher.helper.dpToPx
@@ -410,7 +411,10 @@ class AppDrawerFragment : BaseFragment() {
         if (!hasWorkApps) showWorkApps = false
 
         val (workApps, personalApps) = apps.partition { hasWorkApps && it.user == workProfile }
-        val combined = (if (showWorkApps) workApps else personalApps).toMutableList()
+        val homeKeys = if (flag == Constants.FLAG_LAUNCH_APP && prefs.hideHomeApps) viewModel.getHomeKeys() else emptySet()
+        val (homeApps, listApps) = (if (showWorkApps) workApps else personalApps).partition { isOnHomeScreen(it, homeKeys) }
+        val combined = listApps.toMutableList()
+        adapter.homeApps = homeApps
         adapter.otherListApps = if (showWorkApps) personalApps else workApps
         adapter.listUser = if (showWorkApps && workProfile != null) workProfile else Process.myUserHandle()
         adapter.isListPaused = showWorkApps && viewModel.workProfilePaused.value == true
@@ -427,6 +431,12 @@ class AppDrawerFragment : BaseFragment() {
         adapter.setAppList(combined)
         if (!binding.search.query.isNullOrBlank()) adapter.filter.filter(binding.search.query)
         updateProfileBar(hasWorkApps)
+    }
+
+    private fun isOnHomeScreen(app: AppModel, homeKeys: Set<String>): Boolean = when (app) {
+        is AppModel.App -> homeKey(app.appPackage, app.activityClassName, app.user.toString()) in homeKeys
+        is AppModel.PinnedShortcut -> app.identity in homeKeys
+        else -> false
     }
 
     private fun updateProfileBar(hasWorkApps: Boolean) = with(binding) {

@@ -97,6 +97,9 @@ class AppDrawerAdapter(
     var appsList: MutableList<AppModel> = mutableListOf()
     var appFilteredList: MutableList<AppModel> = mutableListOf()
 
+    /** Apps that are on the home screen and therefore not in the list, but found by a search */
+    var homeApps: List<AppModel> = emptyList()
+
     /** Apps of the list that isn't shown, searched only when the shown one has no match */
     var otherListApps: List<AppModel> = emptyList()
     var contacts: List<AppModel.Contact> = emptyList()
@@ -203,7 +206,7 @@ class AppDrawerAdapter(
                 autoLaunch = allowAutoLaunch && (charSearch?.startsWith(" ")?.not() ?: true)
 
                 val appFilteredList = if (charSearch.isNullOrBlank()) appsList else {
-                    val matches = findApps(appsList, charSearch)
+                    val matches = findApps(appsList + homeApps, charSearch)
                         .ifEmpty { findApps(otherListApps, charSearch) }
                         .toMutableList()
                     contacts.asSequence()

@@ -25,21 +25,23 @@ fun isAtPlace(place: HomePlace, country: String, now: Long, here: TimeZone): Boo
     if (country.isNotEmpty() && place.country.isNotEmpty()) place.country.equals(country, ignoreCase = true)
     else !hasOtherTime(place.timeZone, now, here)
 
-/** At one of the places the time of the other one, anywhere else the times of both. */
-fun chooseClocks(places: List<HomePlace>, country: String, now: Long, here: TimeZone): List<HomePlace> =
-    places.filterNot { isAtPlace(it, country, now, here) }
+/** At one of the two places the other one. Anywhere else the one in Switzerland, or the first if neither is there. */
+fun chooseOtherPlace(places: List<HomePlace>, country: String, now: Long, here: TimeZone): HomePlace? {
+    val others = places.filterNot { isAtPlace(it, country, now, here) }
+    return others.firstOrNull { it.country.equals("CH", ignoreCase = true) } ?: others.firstOrNull()
+}
 
 fun hasOtherTime(timeZone: String, now: Long, here: TimeZone): Boolean =
     timeZone.isNotEmpty() && TimeZone.getTimeZone(timeZone).getOffset(now) != here.getOffset(now)
 
-/** Flags drawn like the weather symbols. For other countries the font has one, see [countryFlag]. */
+/** A cross or a rhombus, drawn like the weather symbols. Other countries have a flag in the font, see [countryFlag]. */
 fun flagSymbol(country: String): Int = when (country.uppercase()) {
     "CH" -> R.drawable.ic_flag_ch
     "BR" -> R.drawable.ic_flag_br
     else -> 0
 }
 
-/** Pattern for a TextClock with the flag of the country in front if it isn't drawn, or the name if there is none. */
+/** Pattern for a TextClock with the flag of the country in front if it has no symbol, or the name if there is no flag. */
 fun secondClockFormat(clock: HomePlace, timePattern: String): String {
     if (flagSymbol(clock.country) != 0) return timePattern
     val label = countryFlag(clock.country).ifEmpty { clock.name }

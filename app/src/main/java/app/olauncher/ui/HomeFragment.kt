@@ -3,9 +3,6 @@ package app.olauncher.ui
 import android.content.Context
 import android.content.Intent
 import android.content.pm.LauncherApps
-import android.graphics.ColorMatrix
-import android.graphics.ColorMatrixColorFilter
-import android.graphics.Paint
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
@@ -25,24 +22,19 @@ import androidx.core.view.updatePadding
 import androidx.lifecycle.Observer
 import androidx.lifecycle.ViewModelProvider
 import androidx.navigation.fragment.findNavController
-import app.olauncher.MainViewModel
-import app.olauncher.R
 import app.olauncher.data.AppModel
 import app.olauncher.data.Constants
 import app.olauncher.data.Prefs
 import app.olauncher.databinding.FragmentHomeBinding
 import app.olauncher.databinding.HomeRowBinding
-import app.olauncher.helper.HomePlace
-import app.olauncher.helper.WeatherDisplay
 import app.olauncher.helper.appUsagePermissionGranted
-import app.olauncher.helper.chooseClocks
-import app.olauncher.helper.currentCountry
-import app.olauncher.helper.describeEvent
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.expandNotificationDrawer
 import app.olauncher.helper.flagSymbol
+import app.olauncher.helper.formatScreenTime
 import app.olauncher.helper.getScreenHeight
 import app.olauncher.helper.getUserHandleFromString
+import app.olauncher.helper.HomePlace
 import app.olauncher.helper.isInSwitzerland
 import app.olauncher.helper.isPackageInstalled
 import app.olauncher.helper.openAlarmApp
@@ -52,16 +44,19 @@ import app.olauncher.helper.openDialerApp
 import app.olauncher.helper.openEvent
 import app.olauncher.helper.openUrl
 import app.olauncher.helper.openWorldClock
-import app.olauncher.helper.screenTimeSymbol
 import app.olauncher.helper.searchWithGoogle
 import app.olauncher.helper.secondClockFormat
+import app.olauncher.helper.setTextIfChanged
 import app.olauncher.helper.showToast
+import app.olauncher.helper.WeatherDisplay
 import app.olauncher.listener.OnSwipeTouchListener
 import app.olauncher.listener.ViewSwipeTouchListener
+import app.olauncher.MainViewModel
+import app.olauncher.OtherPlace
+import app.olauncher.R
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import java.util.TimeZone
 
 private const val MIN_TEXT_SCALE = 0.65f
 
@@ -70,12 +65,15 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
     private lateinit var prefs: Prefs
     private lateinit var viewModel: MainViewModel
 
-    private val grayscale = Paint().apply {
-        colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
-    }
-
     private var _binding: FragmentHomeBinding? = null
     private val binding get() = _binding!!
+
+    // What the screen shows at the moment. Returning to it usually changes nothing, and then nothing is laid out again
+    private val shownRows = arrayOfNulls<RowContent>(Constants.MAX_HOME_APPS)
+    private var shownLines: List<Any>? = null
+
+    /** The texts of one row, null for what isn't visible */
+    private data class RowContent(val app: String?, val pairApp: String?, val sideApp: String?, val hasSideApp: Boolean)
 
     // In the order of their positions, which start at 1
     private val rows: List<HomeRowBinding>
@@ -105,10 +103,9 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
 
     override fun onResume() {
         super.onResume()
-        populateHomeScreen()
-        populatePlaces()
         viewModel.refreshWeather()
         viewModel.refreshNextEvent()
+        populateHomeScreen()
         viewModel.isOlauncherDefault()
         if (prefs.showStatusBar) showStatusBar()
         else hideStatusBar()
@@ -121,7 +118,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
             R.id.clock -> openClockApp()
             R.id.date -> openCalendarApp()
             R.id.weather -> openWeatherApp()
-            R.id.nextEvent -> viewModel.nextEvent.value?.let { requireContext().openEvent(it) }
+            R.id.nextEvent -> viewModel.nextEvent.value?.let { requireContext().openEvent(it.event) }
             R.id.setDefaultLauncher -> viewModel.resetLauncherLiveData.call()
             R.id.tvScreenTime -> openScreenTimeDigitalWellbeing()
 
@@ -232,8 +229,9 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
             binding.setDefaultLauncher.visibility = View.GONE
         } else binding.firstRunTips.visibility = View.GONE
 
+        // Values from before are delivered while the view is still being set up, and onResume fills it anyway
         viewModel.refreshHome.observe(viewLifecycleOwner) {
-            populateHomeScreen()
+            if (isResumed) populateHomeScreen()
         }
         viewModel.isOlauncherDefault.observe(viewLifecycleOwner, Observer {
             if (it != true) {
@@ -247,26 +245,26 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
             setHomeAlignment(it)
         }
         viewModel.toggleDateTime.observe(viewLifecycleOwner) {
-            populateDateTime()
+            if (isResumed) populateDateTime()
         }
         viewModel.workProfilePaused.observe(viewLifecycleOwner) {
-            populateHomeScreen()
+            if (isResumed) populateHomeScreen()
         }
         viewModel.nextEvent.observe(viewLifecycleOwner) {
-            binding.nextEvent.text = it?.let { event -> requireContext().describeEvent(event) }
+            binding.nextEvent.text = it?.text
             binding.nextEvent.isVisible = it != null
-            fitHomeApps()
+            if (isResumed) fitHomeApps()
         }
         viewModel.weather.observe(viewLifecycleOwner) {
             showWeather(binding.weather, it)
-            fitHomeApps()
+            if (isResumed) fitHomeApps()
         }
-        viewModel.placeWeather.observe(viewLifecycleOwner) {
-            populatePlaces()
+        viewModel.otherPlace.observe(viewLifecycleOwner) {
+            showOtherPlace(it)
+            if (isResumed) fitHomeApps()
         }
-        viewModel.screenTimeMinutes.observe(viewLifecycleOwner) {
-            binding.tvScreenTime.text = getString(R.string.minutes, it)
-            binding.tvScreenTime.setCompoundDrawablesRelativeWithIntrinsicBounds(screenTimeSymbol(it), 0, 0, 0)
+        viewModel.screenTime.observe(viewLifecycleOwner) {
+            binding.tvScreenTime.text = it?.let { minutes -> requireContext().formatScreenTime(minutes) }
         }
         // Home button for recents feature disabled
         // viewModel.showRecentApps.observe(viewLifecycleOwner) {
@@ -312,6 +310,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         val verticalGravity = if (prefs.homeBottomAlignment) Gravity.BOTTOM else Gravity.CENTER_VERTICAL
         binding.homeAppsLayout.gravity = horizontalGravity or verticalGravity
         binding.dateTimeLayout.gravity = horizontalGravity
+        placeScreenTime(horizontalGravity)
         rows.forEach {
             it.root.gravity = horizontalGravity
             it.app.gravity = horizontalGravity
@@ -325,7 +324,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
 
         // The battery level is in Android's status bar already
         val dateText = SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(Date())
-        binding.date.text = dateText.replace(".,", ",")
+        binding.date.setTextIfChanged(dateText.replace(".,", ","))
     }
 
     private fun showWeather(view: TextView, weather: WeatherDisplay?) {
@@ -335,33 +334,26 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         view.isVisible = weather != null
     }
 
-    private fun populatePlaces() {
-        val clocks = chooseClocks(
-            prefs.homePlaces,
-            requireContext().currentCountry(),
-            System.currentTimeMillis(),
-            TimeZone.getDefault()
-        )
-        listOf(binding.place1, binding.place2).forEachIndexed { index, row ->
-            val place = prefs.getHomePlace(index + 1)?.takeIf { it in clocks }
-            row.root.isVisible = place != null
-            if (place == null) return@forEachIndexed
-            row.placeClock.setCompoundDrawablesRelativeWithIntrinsicBounds(flagSymbol(place.country), 0, 0, 0)
-            // Takes the colors out of the flags that come from the font
-            row.placeClock.setLayerType(View.LAYER_TYPE_HARDWARE, grayscale)
-            row.placeClock.timeZone = place.timeZone
-            row.placeClock.format24Hour = secondClockFormat(place, "HH:mm")
-            row.placeClock.format12Hour = secondClockFormat(place, "h:mm a")
-            showWeather(row.placeWeather, viewModel.placeWeather.value?.get(index + 1))
-            row.placeClock.setOnClickListener { openWorldClock(requireContext()) }
-            row.placeWeather.setOnClickListener { openPlaceWeather(place) }
-        }
-        fitHomeApps()
+    private fun showOtherPlace(other: OtherPlace?) = with(binding.place) {
+        root.isVisible = other != null
+        if (other == null) return@with
+        val place = other.place
+        placeClock.setCompoundDrawablesRelativeWithIntrinsicBounds(flagSymbol(place.country), 0, 0, 0)
+        placeClock.timeZone = place.timeZone
+        placeClock.format24Hour = secondClockFormat(place, "HH:mm")
+        placeClock.format12Hour = secondClockFormat(place, "h:mm a")
+        placeClock.setOnClickListener { openWorldClock(requireContext()) }
+        showWeather(placeWeather, other.weather)
+        placeWeather.setOnClickListener { openPlaceWeather(place) }
     }
 
     // Keeps the apps clear of the lines at the top and moves them closer together if they wouldn't fit
     private fun fitHomeApps() = with(binding) {
-        val hasMoreLines = listOf(weather, nextEvent, place1.root, place2.root).any { it.isVisible }
+        val visibleRows = rows.count { it.root.isVisible }
+        val lines = listOf(dateTimeLayout, clock, date, weather, nextEvent, place.root).map { it.isVisible } + visibleRows
+        if (lines == shownLines) return@with
+        shownLines = lines
+        val hasMoreLines = listOf(weather, nextEvent, place.root).any { it.isVisible }
         val anySize = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
         val top = if (dateTimeLayout.isVisible && hasMoreLines) {
             dateTimeLayout.measure(anySize, anySize)
@@ -369,7 +361,6 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         } else 112.dpToPx()
         homeAppsLayout.updatePadding(top = top)
 
-        val visibleRows = rows.count { it.root.isVisible }
         if (visibleRows == 0) return@with
         // Rows with several apps may have smaller letters
         val sample = rows.map { it.app }.maxBy { it.textSize }
@@ -384,22 +375,23 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
 
     @RequiresApi(Build.VERSION_CODES.Q)
     private fun populateScreenTime() {
-        if (requireContext().appUsagePermissionGranted().not()) return
+        val isAllowed = requireContext().appUsagePermissionGranted()
+        binding.tvScreenTime.isVisible = isAllowed
+        if (isAllowed) viewModel.refreshScreenTime()
+    }
 
-        viewModel.getTodaysScreenTime()
-        binding.tvScreenTime.visibility = View.VISIBLE
-
+    // Next to the clock, on the side without apps
+    private fun placeScreenTime(horizontalGravity: Int) {
         val marginTop = if (prefs.dateTimeVisibility == Constants.DateTime.DATE_ONLY) 45.dpToPx() else 72.dpToPx()
-        val params = FrameLayout.LayoutParams(
+        binding.tvScreenTime.layoutParams = FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT,
             FrameLayout.LayoutParams.WRAP_CONTENT
         ).apply {
             topMargin = marginTop
             marginStart = 10.dpToPx()
             marginEnd = 10.dpToPx()
-            gravity = if (prefs.homeAlignment == Gravity.END) Gravity.START else Gravity.END
+            gravity = if (horizontalGravity == Gravity.END) Gravity.START else Gravity.END
         }
-        binding.tvScreenTime.layoutParams = params
         binding.tvScreenTime.setPadding(10.dpToPx())
     }
 
@@ -422,29 +414,39 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
 
         rows.forEachIndexed { index, row ->
             val location = index + 1
-            if (location > count) {
-                row.root.isVisible = false
-                return@forEachIndexed
-            }
+            val isUsed = location <= count
+            val pairLocation = Constants.PAIR_APP_OFFSET + location
+            val sideLocation = Constants.SIDE_APP_OFFSET + location
             // Checked first: while work apps are paused their shortcuts can't be read and would look deleted
-            val showApp = !isHiddenWorkApp(location)
-            if (showApp) showHomeApp(row.app, location)
-            row.app.isVisible = showApp
-
-            val hasPairApp = hasVisibleApp(Constants.PAIR_APP_OFFSET + location)
-            if (hasPairApp) showHomeApp(row.pairApp, Constants.PAIR_APP_OFFSET + location)
-            row.pairApp.isVisible = hasPairApp
-            row.pairSeparator.isVisible = hasPairApp && showApp && row.pairApp.text.isNotEmpty()
-
-            val hasSideApp = showSideApps && hasVisibleApp(Constants.SIDE_APP_OFFSET + location)
-            if (hasSideApp) showHomeApp(row.sideApp, Constants.SIDE_APP_OFFSET + location)
-            else row.sideApp.text = if (showPlus) "+" else ""
-            row.sideApp.alpha = if (hasSideApp) 1f else 0.5f
-            row.sideApp.isVisible = showSideApps
-
-            row.root.isVisible = showApp || hasPairApp || hasSideApp
-            fitRowWidth(row)
+            val hasSideApp = isUsed && showSideApps && hasVisibleApp(sideLocation)
+            val content = RowContent(
+                app = if (isUsed && !isHiddenWorkApp(location)) getHomeAppText(location) else null,
+                pairApp = if (isUsed && hasVisibleApp(pairLocation)) getHomeAppText(pairLocation) else null,
+                sideApp = when {
+                    !isUsed || !showSideApps -> null
+                    hasSideApp -> getHomeAppText(sideLocation)
+                    else -> if (showPlus) "+" else ""
+                },
+                hasSideApp = hasSideApp,
+            )
+            if (content != shownRows[index]) {
+                shownRows[index] = content
+                showRow(row, content)
+            }
         }
+    }
+
+    private fun showRow(row: HomeRowBinding, content: RowContent) {
+        row.app.text = content.app.orEmpty()
+        row.app.isVisible = content.app != null
+        row.pairApp.text = content.pairApp.orEmpty()
+        row.pairApp.isVisible = content.pairApp != null
+        row.pairSeparator.isVisible = content.app != null && !content.pairApp.isNullOrEmpty()
+        row.sideApp.text = content.sideApp.orEmpty()
+        row.sideApp.alpha = if (content.hasSideApp) 1f else 0.5f
+        row.sideApp.isVisible = content.sideApp != null
+        row.root.isVisible = content.app != null || content.pairApp != null || content.hasSideApp
+        fitRowWidth(row)
     }
 
     // Several apps in one row get smaller letters if they wouldn't fit side by side
@@ -478,30 +480,15 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
     private fun isHiddenWorkApp(location: Int): Boolean =
         prefs.hidePausedWorkApps && viewModel.isPausedWorkApp(prefs.getAppUser(location))
 
-    private fun showHomeApp(textView: TextView, location: Int) = setHomeAppText(
-        textView,
-        prefs.getAppName(location),
-        prefs.getAppPackage(location),
-        prefs.getAppUser(location),
-        prefs.getIsShortcut(location),
-        prefs.getShortcutId(location)
-    )
-
-    private fun setHomeAppText(
-        textView: TextView,
-        appName: String,
-        packageName: String,
-        userString: String,
-        isShortcut: Boolean,
-        shortcutId: String?,
-    ) {
-        if (packageName.isEmpty()) {
-            textView.text = ""
-            return
-        }
+    /** The name of the app, or nothing if it is no longer installed. */
+    private fun getHomeAppText(location: Int): String {
+        val packageName = prefs.getAppPackage(location)
+        if (packageName.isEmpty()) return ""
+        val userString = prefs.getAppUser(location)
+        val shortcutId = prefs.getShortcutId(location)
         val isInstalled = try {
             viewModel.isInstalled("$packageName|$userString|${shortcutId.orEmpty()}") {
-                if (isShortcut) isShortcutPinned(packageName, userString, shortcutId)
+                if (prefs.getIsShortcut(location)) isShortcutPinned(packageName, userString, shortcutId)
                 else isPackageInstalled(requireContext(), packageName, userString)
             }
         } catch (e: IllegalStateException) {
@@ -512,7 +499,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
             false
         }
         // The setting itself stays, so an app that is installed again returns to its place
-        textView.text = if (isInstalled) appName else ""
+        return if (isInstalled) prefs.getAppName(location) else ""
     }
 
     private fun isShortcutPinned(packageName: String, userString: String, shortcutId: String?): Boolean {
@@ -778,5 +765,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
     override fun onDestroyView() {
         super.onDestroyView()
         _binding = null
+        shownRows.fill(null)
+        shownLines = null
     }
 }
