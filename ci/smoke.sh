@@ -51,33 +51,20 @@ A+=(int:HOME_APPS_NUM:8 boolean:FIRST_SETTINGS_OPEN:false boolean:AUTO_SHOW_KEYB
 setprefs $P "${A[@]}"
 adb emu geo fix 7.45 46.95; sleep 3; shot anderswo-schweiz 8
 up; tap openSettings; tap Okay; home
-# first change to the work list right after a start, once by touch and once with a swipe
-adb shell am force-stop $P; home; sleep 5; up 1; tap profileWork; shot erster-wechsel-tippen 1
-home; adb shell am force-stop $P; home; sleep 5; up 1; adb shell input swipe 850 1400 200 1400 200; shot erster-wechsel-wischen 1
-adb shell input swipe 200 1400 850 1400 200; shot zurueck-privat 1
-home
-# a nearer event has to show up after a return
-event Zahnarzt 60; sleep 2; adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 2; home; shot naeherer-termin 2; note "event $(text_of nextEvent)"
-adb shell content delete --uri content://com.android.calendar/events --where "title=\'Zahnarzt\'"; sleep 2; adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 2; home; sleep 1; note "event after delete $(text_of nextEvent)"
-tap placeClock; shot weltuhr 4; note "world clock: $(top_app)"; home
-tap placeWeather; shot wetter-anderer-ort 6; note "place weather: $(top_app)"; home
-tap 'id/weather' 1; note "weather: $(top_app)"; home
-# hidden home apps
-setprefs $P boolean:HIDE_HOME_APPS:true; up; shot liste-ohne-startapps 1; adb shell input tap 400 250; adb shell input text foto; sleep 3; shot suche-versteckte 1; note "search foto: $(top_app)"; home
-setprefs $P boolean:HIDE_HOME_APPS:false
-up; tap openSettings; shot einstellungen 2; adb shell input swipe 540 1900 540 500 300; sleep 1; adb shell input swipe 540 1900 540 500 300; sleep 1; tap 'id/advanced'; adb shell input swipe 540 1900 540 300 300; shot einstellungen-erweitert 2; home
+up; tap openSettings; adb shell input swipe 540 1900 540 500 300; sleep 1; adb shell input swipe 540 1900 540 500 300; sleep 1; tap 'id/advanced'; adb shell input swipe 540 1900 540 300 300; sleep 1; shot erweitert 1
+tap createBackup; shot sicherung 5; tap "Speichern|SPEICHERN"; sleep 3; shot sicherung-gespeichert 1; home
+adb shell ls /sdcard/Download >> out/notes.txt; adb shell "cat /sdcard/Download/ohlauncher*.json" > out/backup.json
+setprefs $P boolean:SHOW_NEXT_EVENT:false string:APP_NAME_2:Verstellt int:HOME_APPS_NUM:3; shot vor-wiederherstellen 1
+up; tap openSettings; adb shell input swipe 540 1900 540 500 300; sleep 1; adb shell input swipe 540 1900 540 500 300; sleep 1; tap 'id/advanced'; adb shell input swipe 540 1900 540 300 300; sleep 1; tap restoreBackup; shot wiederherstellen-dialog 2; tap tvAction; shot datei-waehlen 4; tap "ohlauncher-"; sleep 4; home; shot nach-wiederherstellen 3
 # screen time in milliseconds
 F=/data/data/$P/shared_prefs/app.olauncher.xml
 total() { local v; v=$(adb shell grep -oE "'SCREEN_TIME_TOTAL\" value=\"[0-9]+'" $F | grep -oE '[0-9]+$'); echo "${v:-0}"; }
 step() { local a b; a=$T; home; sleep 3; adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 1; home; sleep 3; T=$(total); note "screen time $1: +$(( (T-a)/1000 )) s, shown $(text_of tvScreenTime)"; }
 adb shell am start -a android.settings.SETTINGS >/dev/null; sleep 65; home; sleep 3; T=$(total); note "screen time start $((T/1000)) s"
 adb shell am start --user "$U" -n com.android.chrome/com.google.android.apps.chrome.Main >/dev/null; sleep 65; step "65 s work app"
-adb shell dumpsys package com.google.android.apps.wellbeing | grep -E "Provider|permission=|uthorit" | sort -u | head -60 > out/wellbeing.txt
-adb shell am start -n com.google.android.apps.wellbeing/.settings.TopLevelSettingsActivity >/dev/null; shot digital-wellbeing 12; home; sleep 2; note "ours next to it: $(( $(total)/1000 )) s"
 # pause and resume work
-up; tap profileWork; tap profilePause; sleep 5; home; shot arbeit-pausiert 1; up; tap profileWork; tap profilePause; sleep 6; home; shot arbeit-wieder-an 2
 # at one of the places: without a network the time zone decides
-adb shell cmd connectivity airplane-mode enable; adb shell svc wifi enable; sleep 12; home; adb shell am force-stop $P; home; shot in-der-schweiz 10; note "country in flight mode '$(adb shell getprop gsm.operator.iso-country)'"
+adb shell cmd connectivity airplane-mode enable; adb shell svc wifi enable; sleep 12; home; adb shell am force-stop $P; home; shot in-der-schweiz 10; tap 'id/weather'; note "weather here: $(top_app)"; home; note "country in flight mode '$(adb shell getprop gsm.operator.iso-country)'"
 adb shell cmd alarm set-timezone America/Sao_Paulo; adb emu geo fix -43.17 -22.91; setprefs $P long:LOCATION_UPDATED:0 long:WEATHER_LAST_UPDATED:0; shot in-brasilien 10
 adb shell cmd connectivity airplane-mode disable; sleep 3
 adb logcat -d > /tmp/l.txt; grep -A25 "FATAL EXCEPTION" /tmp/l.txt > out/crashes.txt; grep " W System.err" /tmp/l.txt | grep -v "	at " | tail -40 > out/errors.txt
