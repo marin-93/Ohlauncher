@@ -12,7 +12,7 @@ Ein minimalistischer Android-Launcher nur mit Text: Privat und Arbeit sauber get
 - Wetter neben dem Datum, für einen festen Ort oder den aktuellen Standort.
 - Zwei eigene Orte: An einem siehst du Uhrzeit und Wetter des anderen, überall sonst die der Schweiz.
 - Nächster Termin aus dem Kalender.
-- Bildschirmzeit von heute.
+- Bildschirmzeit von heute, private und Arbeits-Apps zusammen.
 
 **App-Liste**
 

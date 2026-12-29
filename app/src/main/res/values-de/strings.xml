@@ -143,7 +143,7 @@
     <string name="backup_failed">Backup konnte nicht gespeichert werden</string>
     <string name="backup_restored">Einstellungen wiederhergestellt</string>
     <string name="backup_invalid">Diese Datei ist kein gültiges Backup</string>
-    <string name="credits">Basiert auf Olauncher (GPLv3)\nWetter: Open-Meteo.com, MeteoSchweiz (CC BY 4.0)\nQuellcode auf GitHub</string>
+    <string name="credits">Basiert auf Olauncher (GPLv3)\nWetter: Open-Meteo.com, MeteoSchweiz\n(CC BY 4.0)\nQuellcode auf GitHub</string>
     <string name="settings">Einstellungen</string>
     <string name="advanced">Erweitert %1$s</string>
     <string name="update_location">Standort aktualisieren</string>
@@ -156,4 +156,6 @@
     <string name="theme_wallpaper_message">Aktuelles Hintergrundbild behalten oder ein einfarbiges passend zum neuen Stil?</string>
     <string name="weather_search">Wetter %1$s</string>
     <string name="hide_home_apps">Apps vom Startbildschirm ausblenden</string>
+    <string name="camera">Kamera</string>
+    <string name="phone">Telefon</string>
 </resources>

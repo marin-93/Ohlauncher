@@ -146,7 +146,7 @@
     <string name="backup_failed">Não foi possível salvar o backup</string>
     <string name="backup_restored">Configurações restauradas</string>
     <string name="backup_invalid">Este arquivo não é um backup válido</string>
-    <string name="credits">Baseado no Olauncher (GPLv3)\nClima: Open-Meteo.com, MeteoSwiss (CC BY 4.0)\nCódigo-fonte no GitHub</string>
+    <string name="credits">Baseado no Olauncher (GPLv3)\nClima: Open-Meteo.com, MeteoSwiss\n(CC BY 4.0)\nCódigo-fonte no GitHub</string>
     <string name="settings">Configurações</string>
     <string name="advanced">Avançado %1$s</string>
     <string name="update_location">Atualizar localização</string>
@@ -156,4 +156,6 @@
     <string name="location_not_found">Localização não encontrada. Ela está ativada no Android?</string>
     <string name="weather_search">Previsão do tempo %1$s</string>
     <string name="hide_home_apps">Ocultar apps da tela inicial</string>
+    <string name="camera">Câmera</string>
+    <string name="phone">Telefone</string>
 </resources>
