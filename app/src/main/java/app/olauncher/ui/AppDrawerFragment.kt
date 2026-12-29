@@ -207,10 +207,14 @@ class AppDrawerFragment : BaseFragment() {
                     return@AppDrawerAdapter
                 }
                 viewModel.selectedApp(appModel, flag)
-                if (flag == Constants.FLAG_LAUNCH_APP || flag == Constants.FLAG_HIDDEN_APPS)
-                    findNavController().popBackStack(R.id.mainFragment, false)
-                else
-                    closeDrawer()
+                when {
+                    // An app that opens fast has already closed the list
+                    !isAdded -> {}
+                    flag == Constants.FLAG_LAUNCH_APP || flag == Constants.FLAG_HIDDEN_APPS ->
+                        findNavController().popBackStack(R.id.mainFragment, false)
+
+                    else -> closeDrawer()
+                }
             },
             appInfoListener = {
                 openAppInfo(

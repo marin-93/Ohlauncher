@@ -647,8 +647,10 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
     }
 
     private fun populateSwipeApps() {
-        binding.swipeLeftApp.text = prefs.appNameSwipeLeft
-        binding.swipeRightApp.text = prefs.appNameSwipeRight
+        binding.swipeLeftApp.text =
+            if (prefs.appPackageSwipeLeft.isEmpty()) getString(R.string.camera) else prefs.appNameSwipeLeft
+        binding.swipeRightApp.text =
+            if (prefs.appPackageSwipeRight.isEmpty()) getString(R.string.phone) else prefs.appNameSwipeRight
         if (!prefs.swipeLeftEnabled)
             binding.swipeLeftApp.setTextColor(requireContext().getColorFromAttr(R.attr.primaryColorTrans50))
         if (!prefs.swipeRightEnabled)
