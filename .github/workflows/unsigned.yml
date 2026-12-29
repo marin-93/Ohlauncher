@@ -7,7 +7,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    env: { VERSION_CODE: 6 }
+    env: { VERSION_CODE: 7 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
