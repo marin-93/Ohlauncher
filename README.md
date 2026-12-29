@@ -10,15 +10,16 @@ Ein minimalistischer Android-Launcher nur mit Text: Privat und Arbeit sauber get
 
 - Bis zu 10 Zeilen mit bis zu drei Apps: zwei direkt nebeneinander, etwa «Fahrplan / Ticket», und eine rechts, etwa für die Arbeit.
 - Wetter neben dem Datum, für einen festen Ort oder den aktuellen Standort.
-- Zwei eigene Orte: An einem siehst du Uhrzeit und Wetter des anderen, unterwegs die von beiden.
+- Zwei eigene Orte: An einem siehst du Uhrzeit und Wetter des anderen, überall sonst die der Schweiz.
 - Nächster Termin aus dem Kalender.
-- Bildschirmzeit in Minuten. Ab 30 Minuten kommt ein Gesicht dazu, das bei 60 und 120 schlechter gelaunt wird.
+- Bildschirmzeit von heute.
 
 **App-Liste**
 
 - Umschalten zwischen Privat und Arbeit, auch mit einem Wisch.
 - Das Arbeitsprofil lässt sich direkt pausieren. Pausierte Arbeits-Apps verschwinden vom Startbildschirm.
 - Kontakte in der Suche, mit Anruf, WhatsApp und SMS.
+- Apps, die schon auf dem Startbildschirm sind, lassen sich ausblenden. Die Suche findet sie weiterhin.
 - Verknüpfungen von Apps, auch solche, die man zuerst einrichtet, und eigene Links.
 
 Dazu kommen Backup und Wiederherstellung. Die App gibt es auf Deutsch, Englisch und brasilianischem Portugiesisch.

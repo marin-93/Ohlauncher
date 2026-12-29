@@ -61,13 +61,9 @@
                     tools:visibility="visible" />
             </TableRow>
 
-            <!-- The other of the two places, or both while being elsewhere -->
+            <!-- The other of the two places -->
             <include
-                android:id="@+id/place1"
-                layout="@layout/home_place" />
-
-            <include
-                android:id="@+id/place2"
+                android:id="@+id/place"
                 layout="@layout/home_place" />
         </TableLayout>
 

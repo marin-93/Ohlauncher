@@ -20,6 +20,7 @@ data class NextEvent(val id: Long, val title: String, val begin: Long, val end: 
 
 // An event that has just started is still worth showing, e.g. for its address or meeting link
 private const val STARTED_GRACE_MS = 15 * 60_000L
+private const val MAX_AGE_MS = 30 * 60_000L
 
 fun Context.hasCalendarPermission(): Boolean =
     checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
@@ -61,6 +62,18 @@ private fun endOfTomorrow(): Long =
 
 fun isTomorrow(time: Long, today: LocalDate, zone: ZoneId): Boolean =
     Instant.ofEpochMilli(time).atZone(zone).toLocalDate() == today.plusDays(1)
+
+/** The event together with its line on the home screen. */
+data class NextEventDisplay(val event: NextEvent, val text: String)
+
+/**
+ * Until when the line stays right as long as no calendar changes: then the event has started,
+ * or "tomorrow" has become today.
+ */
+fun getEventExpiry(event: NextEvent?, now: Long, today: LocalDate, zone: ZoneId): Long {
+    val midnight = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+    return minOf(midnight, now + MAX_AGE_MS, event?.let { it.begin + STARTED_GRACE_MS } ?: Long.MAX_VALUE)
+}
 
 /** For example "14:00 Zahnarzt" or "Morgen 08:30 Sitzung". */
 fun Context.describeEvent(event: NextEvent): String {

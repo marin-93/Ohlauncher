@@ -12,19 +12,17 @@ import android.content.res.Resources
 import android.os.Build
 import android.os.UserHandle
 import android.provider.Settings
-import android.telephony.TelephonyManager
 import android.view.View
 import android.view.Window
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
-import androidx.annotation.DrawableRes
+import android.widget.TextView
 import androidx.annotation.RequiresApi
+import androidx.lifecycle.MutableLiveData
 import app.olauncher.BuildConfig
 import app.olauncher.R
 import app.olauncher.data.Constants
-import java.util.Calendar
-import java.util.Locale
 
 fun Window.showStatusBar() {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
@@ -160,15 +158,6 @@ fun Context.isPackageInstalled(packageName: String, userHandle: UserHandle = and
     return activityInfo.isNotEmpty()
 }
 
-fun Context.isCountryIn(): Boolean {
-    val country = runCatching {
-        val telephonyManager = getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
-        telephonyManager?.simCountryIso?.takeIf { it.isNotBlank() }
-            ?: telephonyManager?.networkCountryIso?.takeIf { it.isNotBlank() }
-    }.getOrNull() ?: Locale.getDefault().country
-    return country.equals("IN", ignoreCase = true)
-}
-
 @RequiresApi(Build.VERSION_CODES.Q)
 fun Context.appUsagePermissionGranted(): Boolean {
     val appOpsManager = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
@@ -179,30 +168,19 @@ fun Context.appUsagePermissionGranted(): Boolean {
     ) == AppOpsManager.MODE_ALLOWED
 }
 
-/** A face for today's screen time: none up to 30 minutes, up to an hour okay, up to two bad. */
-@DrawableRes
-fun screenTimeSymbol(minutes: Int): Int = when {
-    minutes < 30 -> 0
-    minutes < 60 -> R.drawable.ic_screen_time_okay
-    minutes < 120 -> R.drawable.ic_screen_time_bad
-    else -> R.drawable.ic_screen_time_awful
+/** For example "1h 5m" or "25m". */
+fun Context.formatScreenTime(minutes: Int): String =
+    if (minutes < 60) getString(R.string.time_spent_min, minutes)
+    else getString(R.string.time_spent_hour, minutes / 60, minutes % 60)
+
+/** Tells the screen only about real changes, so that it isn't laid out again for nothing. */
+fun <T> MutableLiveData<T>.setIfChanged(newValue: T) {
+    if (value != newValue) value = newValue
 }
 
-fun Long.convertEpochToMidnight(): Long {
-    val calendar = Calendar.getInstance()
-    calendar.timeInMillis = this
-    calendar.set(Calendar.HOUR_OF_DAY, 0)
-    calendar.set(Calendar.MINUTE, 0)
-    calendar.set(Calendar.SECOND, 0)
-    calendar.set(Calendar.MILLISECOND, 0)
-    return calendar.timeInMillis
+fun TextView.setTextIfChanged(newText: String) {
+    if (text.toString() != newText) text = newText
 }
-
-fun Long.isDaySince(): Int = ((System.currentTimeMillis().convertEpochToMidnight() - this.convertEpochToMidnight())
-        / Constants.ONE_DAY_IN_MILLIS).toInt()
-
-fun Long.hasBeenDays(days: Int): Boolean =
-    ((System.currentTimeMillis() - this) / Constants.ONE_DAY_IN_MILLIS) >= days
 
 fun Long.hasBeenHours(hours: Int): Boolean =
     ((System.currentTimeMillis() - this) / Constants.ONE_HOUR_IN_MILLIS) >= hours

@@ -9,7 +9,6 @@
     <string name="no_hidden_apps">Keine versteckten Apps</string>
     <string name="hidden_apps">Versteckte Apps</string>
     <string name="hidden_apps_message">Du findest deine ausgeblendeten Apps in den Einstellungen unter «Versteckte Apps».</string>
-    <string name="not_working"><u>Funktioniert nicht?</u></string>
     <string name="info">Info</string>
     <string name="delete">Deinstallieren</string>
     <string name="remove">Entfernen</string>
@@ -95,7 +94,7 @@
     <string name="place_not_found">Kein Ort gefunden</string>
     <string name="place_search_failed">Suche fehlgeschlagen. Bist du online?</string>
     <string name="second_clock">Meine zwei Orte</string>
-    <string name="second_clock_message">Bist du an einem davon, siehst du die Zeit des anderen. Anderswo siehst du beide.</string>
+    <string name="second_clock_message">Bist du an einem davon, siehst du die Zeit des anderen. Anderswo siehst du die der Schweiz.</string>
     <string name="second_place_missing">Trag jetzt noch den zweiten Ort ein</string>
     <string name="next_event">Nächster Termin</string>
     <string name="event_tomorrow">Morgen %1$s %2$s</string>
@@ -121,7 +120,6 @@
     <string name="second_clock_choose">Ort %1$d wählen…</string>
     <string name="add_pair_app">Daneben hinzufügen</string>
     <string name="select_pair_app">Was kommt daneben?</string>
-    <string name="minutes">%1$d min</string>
     <string name="app_info">App-Info</string>
     <string name="screen_time_access">Zugriff</string>
     <string name="screen_time_steps">1. Tippe auf «Zugriff» und versuche den Schalter. Ist er gesperrt, schliesse den Hinweis.\n\n2. Komm hierher zurück und tippe auf «App-Info». Wähle oben rechts ⋮ und dann «Eingeschränkte Einstellungen zulassen».\n\n3. Tippe nochmals auf «Zugriff». Jetzt lässt sich der Schalter einschalten.\n\nAlle Daten bleiben auf deinem Handy.</string>
@@ -157,4 +155,5 @@
     <string name="keep_current">Beibehalten</string>
     <string name="theme_wallpaper_message">Aktuelles Hintergrundbild behalten oder ein einfarbiges passend zum neuen Stil?</string>
     <string name="weather_search">Wetter %1$s</string>
+    <string name="hide_home_apps">Apps vom Startbildschirm ausblenden</string>
 </resources>

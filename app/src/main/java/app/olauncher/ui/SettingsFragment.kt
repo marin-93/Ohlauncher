@@ -103,6 +103,11 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
             }
 
             R.id.searchContacts -> toggleSearchContacts()
+            R.id.hideHomeApps -> {
+                prefs.hideHomeApps = !prefs.hideHomeApps
+                populateNewSettings()
+            }
+
             R.id.advanced -> {
                 viewModel.showAdvancedSettings = !viewModel.showAdvancedSettings
                 populateAdvanced()
@@ -177,6 +182,7 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         binding.showNextEvent.setOnClickListener(this)
         binding.hidePausedWorkApps.setOnClickListener(this)
         binding.searchContacts.setOnClickListener(this)
+        binding.hideHomeApps.setOnClickListener(this)
         binding.advanced.setOnClickListener(this)
         binding.updateLocation.setOnClickListener(this)
         binding.addShortcut.setOnClickListener(this)
@@ -428,6 +434,7 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         binding.searchContacts.setText(
             if (prefs.searchContacts && requireContext().hasContactsPermission()) R.string.on else R.string.off
         )
+        binding.hideHomeApps.setText(if (prefs.hideHomeApps) R.string.on else R.string.off)
         binding.updateLocationLayout.isVisible = prefs.weatherAtLocation
         binding.updateLocation.text = prefs.locationUpdated.takeIf { it > 0 }
             ?.let { DateUtils.getRelativeTimeSpanString(it, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS) }
@@ -647,12 +654,6 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         if (!prefs.swipeRightEnabled)
             binding.swipeRightApp.setTextColor(requireContext().getColorFromAttr(R.attr.primaryColorTrans50))
     }
-
-//    private fun populateDigitalWellbeing() {
-//        binding.digitalWellbeing.isVisible = requireContext().isPackageInstalled(Constants.DIGITAL_WELLBEING_PACKAGE_NAME).not()
-//                && requireContext().isPackageInstalled(Constants.DIGITAL_WELLBEING_SAMSUNG_PACKAGE_NAME).not()
-//                && prefs.hideDigitalWellbeing.not()
-//    }
 
     private fun showAppListIfEnabled(flag: Int) {
         if ((flag == Constants.FLAG_SET_SWIPE_LEFT_APP) and !prefs.swipeLeftEnabled) {
