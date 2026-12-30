@@ -6,7 +6,6 @@ import android.view.Gravity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.edit
 import app.olauncher.helper.HomePlace
-import app.olauncher.helper.ScreenTime
 import app.olauncher.helper.Weather
 import app.olauncher.helper.hasBeenHours
 import app.olauncher.helper.hasBeenMinutes
@@ -57,9 +56,6 @@ class Prefs(context: Context) {
     private val TEXT_SIZE_SCALE = "TEXT_SIZE_SCALE"
     private val BOLD_FONT = "BOLD_FONT"
     private val HIDE_SET_DEFAULT_LAUNCHER = "HIDE_SET_DEFAULT_LAUNCHER"
-    private val SCREEN_TIME_DAY = "SCREEN_TIME_DAY"
-    private val SCREEN_TIME_UNTIL = "SCREEN_TIME_UNTIL"
-    private val SCREEN_TIME_TOTAL = "SCREEN_TIME_TOTAL"
     private val LAUNCHER_RESTART_TIMESTAMP = "LAUNCHER_RECREATE_TIMESTAMP"
     // Home button for recents feature disabled
     // private val HOME_BUTTON_SHOW_RECENTS = "HOME_BUTTON_SHOW_RECENTS"
@@ -284,18 +280,6 @@ class Prefs(context: Context) {
     var hideSetDefaultLauncher: Boolean
         get() = prefs.getBoolean(HIDE_SET_DEFAULT_LAUNCHER, false)
         set(value) = prefs.edit { putBoolean(HIDE_SET_DEFAULT_LAUNCHER, value).apply() }
-
-    var screenTime: ScreenTime?
-        get() {
-            val day = prefs.getLong(SCREEN_TIME_DAY, 0L)
-            if (day == 0L) return null
-            return ScreenTime(day, prefs.getLong(SCREEN_TIME_UNTIL, 0L), prefs.getLong(SCREEN_TIME_TOTAL, 0L))
-        }
-        set(value) = prefs.edit {
-            putLong(SCREEN_TIME_DAY, value?.day ?: 0L)
-            putLong(SCREEN_TIME_UNTIL, value?.until ?: 0L)
-            putLong(SCREEN_TIME_TOTAL, value?.total ?: 0L)
-        }
 
     var launcherRestartTimestamp: Long
         get() = prefs.getLong(LAUNCHER_RESTART_TIMESTAMP, 0L)

@@ -22,7 +22,6 @@ import app.olauncher.data.homeKey
 import app.olauncher.data.Prefs
 import app.olauncher.data.shortcutIdentity
 import app.olauncher.helper.chooseOtherPlace
-import app.olauncher.helper.countScreenTime
 import app.olauncher.helper.currentCountry
 import app.olauncher.helper.describeEvent
 import app.olauncher.helper.describeWeather
@@ -55,6 +54,7 @@ import app.olauncher.helper.showToast
 import app.olauncher.helper.SingleLiveEvent
 import app.olauncher.helper.WeatherDisplay
 import kotlinx.coroutines.delay
+import app.olauncher.helper.usageStats.EventLogWrapper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -628,25 +628,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         homeAppAlignment.value = prefs.homeAlignment
     }
 
+    /** Counted by Olauncher's own method, always for the whole day. */
     fun refreshScreenTime() {
-        val today = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        val counted = prefs.screenTime
-        if (counted?.day != today) screenTime.setIfChanged(null) // Yesterday's
-        else if (screenTime.value == null) screenTime.value = toMinutes(counted.total)
-        else if (!screenTimeUpdated.hasBeenMinutes(1)) return
+        val startOfDay = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        if (screenTimeUpdated < startOfDay) screenTime.setIfChanged(null) // Yesterday's
+        // Skip the once-a-minute limit when there's nothing to show yet, e.g. after a process restart
+        if (screenTime.value != null && !screenTimeUpdated.hasBeenMinutes(1)) return
         if (screenTimeJob?.isActive == true) return
 
         screenTimeJob = viewModelScope.launch {
             val now = System.currentTimeMillis()
-            val counter = countScreenTime(appContext, today, counted, now)
-            // Kept from here on, so the time can't get shorter if Android forgets a part of the day
-            if (counter.counted() != counted) prefs.screenTime = counter.counted()
-            screenTime.setIfChanged(toMinutes(counter.totalAt(now)))
+            // Querying a whole day of usage events is slow, so keep it off the main thread
+            val timeSpent = withContext(Dispatchers.IO) {
+                val eventLogWrapper = EventLogWrapper(appContext)
+                eventLogWrapper.getTotalForegroundTime(
+                    eventLogWrapper.getForegroundStatsByTimestamps(startOfDay, now)
+                )
+            }
+            screenTime.setIfChanged((timeSpent / Constants.ONE_MINUTE_IN_MILLIS).toInt())
             screenTimeUpdated = now
         }
     }
-
-    private fun toMinutes(millis: Long) = (millis / Constants.ONE_MINUTE_IN_MILLIS).toInt()
 
     fun getPrivateSpaceAppList() {
         viewModelScope.launch {
