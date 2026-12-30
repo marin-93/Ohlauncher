@@ -1,0 +1,127 @@
+2026-12-30 08:55:35 DEVICE_SHUTDOWN android 
+2026-12-30 08:55:35 SCREEN_INTERACTIVE android 
+2026-12-30 08:55:35 ACTIVITY_RESUMED com.google.android.googlesdksetup com.google.android.googlesdksetup.DefaultActivity
+2026-12-30 08:55:35 ACTIVITY_PAUSED com.google.android.googlesdksetup com.google.android.googlesdksetup.DefaultActivity
+2026-12-30 08:55:35 ACTIVITY_RESUMED com.google.android.apps.nexuslauncher com.google.android.apps.nexuslauncher.NexusLauncherActivity
+2026-12-30 08:55:35 ACTIVITY_STOPPED com.google.android.googlesdksetup com.google.android.googlesdksetup.DefaultActivity
+2026-12-30 08:55:35 DEVICE_STARTUP android 
+2026-12-30 08:55:51 ACTIVITY_PAUSED com.google.android.apps.nexuslauncher com.google.android.apps.nexuslauncher.NexusLauncherActivity
+2026-12-30 08:55:53 ACTIVITY_RESUMED com.google.android.gms com.google.android.gms.setupservices.CoverSheetWelcomeActivity
+2026-12-30 08:55:53 ACTIVITY_PAUSED com.google.android.gms com.google.android.gms.setupservices.CoverSheetWelcomeActivity
+2026-12-30 08:55:53 ACTIVITY_RESUMED com.google.android.apps.nexuslauncher com.google.android.apps.nexuslauncher.NexusLauncherActivity
+2026-12-30 08:55:53 ACTIVITY_STOPPED com.google.android.gms com.google.android.gms.setupservices.CoverSheetWelcomeActivity
+2026-12-30 08:56:04 ACTIVITY_PAUSED com.google.android.apps.nexuslauncher com.google.android.apps.nexuslauncher.NexusLauncherActivity
+2026-12-30 08:56:07 ACTIVITY_RESUMED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 08:56:08 ACTIVITY_PAUSED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 08:56:08 ACTIVITY_RESUMED com.google.android.permissioncontroller com.android.permissioncontroller.role.ui.DefaultAppListActivity
+2026-12-30 08:56:10 ACTIVITY_STOPPED com.google.android.apps.nexuslauncher com.google.android.apps.nexuslauncher.NexusLauncherActivity
+2026-12-30 08:56:11 ACTIVITY_STOPPED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 08:57:11 ACTIVITY_PAUSED com.google.android.permissioncontroller com.android.permissioncontroller.role.ui.DefaultAppListActivity
+2026-12-30 08:57:11 ACTIVITY_RESUMED com.android.settings com.android.settings.homepage.SettingsHomepageActivity
+2026-12-30 08:57:12 ACTIVITY_PAUSED com.android.settings com.android.settings.homepage.SettingsHomepageActivity
+2026-12-30 08:57:12 ACTIVITY_RESUMED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 08:57:13 ACTIVITY_STOPPED com.google.android.permissioncontroller com.android.permissioncontroller.role.ui.DefaultAppListActivity
+2026-12-30 08:57:14 ACTIVITY_STOPPED com.android.settings com.android.settings.homepage.SettingsHomepageActivity
+2026-12-30 08:57:19 ACTIVITY_PAUSED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 08:57:19 ACTIVITY_RESUMED com.android.settings com.android.settings.homepage.SettingsHomepageActivity
+2026-12-30 08:57:20 ACTIVITY_STOPPED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 08:59:24 ACTIVITY_PAUSED com.android.settings com.android.settings.homepage.SettingsHomepageActivity
+2026-12-30 08:59:24 ACTIVITY_RESUMED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 08:59:25 ACTIVITY_STOPPED com.android.settings com.android.settings.homepage.SettingsHomepageActivity
+2026-12-30 08:59:28 ACTIVITY_PAUSED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 08:59:28 ACTIVITY_RESUMED com.android.settings com.android.settings.homepage.SettingsHomepageActivity
+2026-12-30 08:59:28 ACTIVITY_STOPPED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 08:59:29 ACTIVITY_PAUSED com.android.settings com.android.settings.homepage.SettingsHomepageActivity
+2026-12-30 08:59:29 ACTIVITY_RESUMED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 08:59:29 ACTIVITY_STOPPED com.android.settings com.android.settings.homepage.SettingsHomepageActivity
+2026-12-30 08:59:36 SCREEN_NON_INTERACTIVE android 
+2026-12-30 08:59:36 ACTIVITY_PAUSED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 08:59:36 ACTIVITY_STOPPED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:02:36 SCREEN_INTERACTIVE android 
+2026-12-30 09:02:36 ACTIVITY_RESUMED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:03:42 ACTIVITY_PAUSED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:03:42 ACTIVITY_RESUMED com.android.settings com.android.settings.homepage.SettingsHomepageActivity
+2026-12-30 09:03:43 ACTIVITY_STOPPED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:03:44 ACTIVITY_PAUSED com.android.settings com.android.settings.homepage.SettingsHomepageActivity
+2026-12-30 09:03:44 ACTIVITY_RESUMED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:03:44 ACTIVITY_STOPPED com.android.settings com.android.settings.homepage.SettingsHomepageActivity
+2026-12-30 09:03:50 SCREEN_NON_INTERACTIVE android 
+2026-12-30 09:03:51 ACTIVITY_PAUSED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:03:51 ACTIVITY_STOPPED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:06:50 SCREEN_INTERACTIVE android 
+2026-12-30 09:06:50 ACTIVITY_RESUMED com.google.android.apps.nexuslauncher com.google.android.apps.nexuslauncher.NexusLauncherActivity
+2026-12-30 09:06:53 ACTIVITY_PAUSED com.google.android.apps.nexuslauncher com.google.android.apps.nexuslauncher.NexusLauncherActivity
+2026-12-30 09:06:54 ACTIVITY_RESUMED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:06:55 ACTIVITY_STOPPED com.google.android.apps.nexuslauncher com.google.android.apps.nexuslauncher.NexusLauncherActivity
+2026-12-30 09:07:57 ACTIVITY_PAUSED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:07:57 ACTIVITY_RESUMED com.android.settings com.android.settings.homepage.SettingsHomepageActivity
+2026-12-30 09:07:58 ACTIVITY_STOPPED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:07:58 ACTIVITY_PAUSED com.android.settings com.android.settings.homepage.SettingsHomepageActivity
+2026-12-30 09:07:58 ACTIVITY_RESUMED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:07:59 ACTIVITY_STOPPED com.android.settings com.android.settings.homepage.SettingsHomepageActivity
+2026-12-30 09:08:05 SCREEN_NON_INTERACTIVE android 
+2026-12-30 09:08:05 ACTIVITY_PAUSED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:08:05 ACTIVITY_STOPPED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:08:10 ACTIVITY_RESUMED com.android.systemui com.android.systemui.Somnambulator
+2026-12-30 09:08:10 ACTIVITY_PAUSED com.android.systemui com.android.systemui.Somnambulator
+2026-12-30 09:08:10 ACTIVITY_RESUMED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:08:10 ACTIVITY_PAUSED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:08:10 ACTIVITY_STOPPED com.android.systemui com.android.systemui.Somnambulator
+2026-12-30 09:08:10 ACTIVITY_STOPPED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:11:00 SCREEN_INTERACTIVE android 
+2026-12-30 09:11:00 ACTIVITY_RESUMED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:12:06 ACTIVITY_PAUSED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:12:06 ACTIVITY_RESUMED com.android.settings com.android.settings.homepage.SettingsHomepageActivity
+2026-12-30 09:12:07 ACTIVITY_STOPPED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:12:07 ACTIVITY_PAUSED com.android.settings com.android.settings.homepage.SettingsHomepageActivity
+2026-12-30 09:12:07 ACTIVITY_RESUMED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:12:08 ACTIVITY_STOPPED com.android.settings com.android.settings.homepage.SettingsHomepageActivity
+2026-12-30 09:12:14 ACTIVITY_PAUSED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:12:15 ACTIVITY_STOPPED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:14:19 ACTIVITY_RESUMED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:14:23 ACTIVITY_PAUSED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:14:23 ACTIVITY_RESUMED com.android.settings com.android.settings.homepage.SettingsHomepageActivity
+2026-12-30 09:14:23 ACTIVITY_STOPPED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:14:24 ACTIVITY_PAUSED com.android.settings com.android.settings.homepage.SettingsHomepageActivity
+2026-12-30 09:14:24 ACTIVITY_RESUMED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:14:24 ACTIVITY_STOPPED com.android.settings com.android.settings.homepage.SettingsHomepageActivity
+2026-12-30 09:14:31 ACTIVITY_STOPPED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:14:31 ACTIVITY_RESUMED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:14:39 ACTIVITY_PAUSED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:14:39 ACTIVITY_RESUMED com.android.settings com.android.settings.homepage.SettingsHomepageActivity
+2026-12-30 09:14:39 ACTIVITY_STOPPED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:14:40 ACTIVITY_PAUSED com.android.settings com.android.settings.homepage.SettingsHomepageActivity
+2026-12-30 09:14:40 ACTIVITY_RESUMED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:14:40 ACTIVITY_STOPPED com.android.settings com.android.settings.homepage.SettingsHomepageActivity
+2026-12-30 09:14:49 ACTIVITY_PAUSED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:14:49 ACTIVITY_RESUMED com.android.settings com.android.settings.homepage.SettingsHomepageActivity
+2026-12-30 09:14:49 ACTIVITY_STOPPED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:16:54 ACTIVITY_PAUSED com.android.settings com.android.settings.homepage.SettingsHomepageActivity
+2026-12-30 09:16:54 ACTIVITY_RESUMED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:16:54 ACTIVITY_STOPPED com.android.settings com.android.settings.homepage.SettingsHomepageActivity
+2026-12-30 09:16:57 ACTIVITY_PAUSED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:16:57 ACTIVITY_RESUMED com.android.settings com.android.settings.homepage.SettingsHomepageActivity
+2026-12-30 09:16:57 ACTIVITY_STOPPED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:16:58 ACTIVITY_PAUSED com.android.settings com.android.settings.homepage.SettingsHomepageActivity
+2026-12-30 09:16:58 ACTIVITY_RESUMED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:16:59 ACTIVITY_STOPPED com.android.settings com.android.settings.homepage.SettingsHomepageActivity
+2026-12-30 09:17:05 SCREEN_NON_INTERACTIVE android 
+2026-12-30 09:17:05 ACTIVITY_PAUSED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:17:05 ACTIVITY_STOPPED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:20:05 SCREEN_INTERACTIVE android 
+2026-12-30 09:20:05 ACTIVITY_RESUMED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:21:11 ACTIVITY_PAUSED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:21:11 ACTIVITY_RESUMED com.android.settings com.android.settings.homepage.SettingsHomepageActivity
+2026-12-30 09:21:12 ACTIVITY_STOPPED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:21:12 ACTIVITY_PAUSED com.android.settings com.android.settings.homepage.SettingsHomepageActivity
+2026-12-30 09:21:12 ACTIVITY_RESUMED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:21:13 ACTIVITY_STOPPED com.android.settings com.android.settings.homepage.SettingsHomepageActivity
+2026-12-30 09:21:19 ACTIVITY_PAUSED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:21:19 ACTIVITY_RESUMED com.google.android.apps.wellbeing com.google.apps.tiktok.nav.gateway.GatewayActivity
+2026-12-30 09:21:19 ACTIVITY_PAUSED com.google.android.apps.wellbeing com.google.apps.tiktok.nav.gateway.GatewayActivity
+2026-12-30 09:21:19 ACTIVITY_RESUMED com.google.android.apps.wellbeing com.google.android.apps.wellbeing.settings.SettingsActivity
+2026-12-30 09:21:20 ACTIVITY_STOPPED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:21:20 ACTIVITY_STOPPED com.google.android.apps.wellbeing com.google.apps.tiktok.nav.gateway.GatewayActivity
+2026-12-30 09:21:32 ACTIVITY_PAUSED com.google.android.apps.wellbeing com.google.android.apps.wellbeing.settings.SettingsActivity
+2026-12-30 09:21:32 ACTIVITY_RESUMED io.github.marin93.ohlauncher.debug app.olauncher.MainActivity
+2026-12-30 09:21:32 ACTIVITY_STOPPED com.google.android.apps.wellbeing com.google.android.apps.wellbeing.settings.SettingsActivity
